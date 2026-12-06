@@ -38,7 +38,7 @@ vhs4all/
   app.py        Qt/QML front end + Backend object (the only Qt-aware Python)
   qml/          Main (key routing) · Home · MovieList · TapeScreen · Slideshow · MessageScreen · Theme
   library.py    finds movies/photos, titles from "YYYY - Title" names or Movies/library.json
-  chapters.py   events inside a tape (sidecar .chapters.csv), time parsing
+  chapters.py   events inside a tape (same-name .txt, OGM format), dates, time parsing
   resume.py     resume points, atomic JSON writes (power-cut safe)
   player.py     runs mpv as a child process, polls position over mpv's IPC socket
   tv.py         TvControl: MockTv (VM) / CecTv (Pi, cec-ctl; untested on the Samsung)
@@ -75,15 +75,29 @@ Photos/  (any subfolders; jpg/png/webp; EXIF rotation respected)
 
 ## Events (chapters) inside a tape
 
-Long compilation tapes can list their events. Put `<movie name>.chapters.csv` next to the movie:
+Long compilation tapes can list their events. **Put a .txt with the same name as the movie next to
+it** (flat folder, nothing else to set up):
 
 ```
-start,title
-0:00:00,1987 - Christmas morning at the farm
-0:14:32,1988 - Grandpa's 80th birthday party
+Movies/
+  Tape_03_FinalExport1080p.mp4
+  Tape_03_FinalExport1080p.txt
 ```
 
-Make it from a tape log spreadsheet (Excel or CSV) with the importer, on the PC:
+The .txt is the common OGM chapter format (MKVToolNix and many editors read/write it):
+
+```
+CHAPTER01=00:00:00.000
+CHAPTER01NAME=June 2, 1990 Backyard picnic
+CHAPTER02=00:01:09.000
+CHAPTER02NAME=December 18, 1991 School holiday program
+```
+
+A date at the start of a name ("June 2, 1990", "6/2/1990", "1990-06-02") is shown beside the event,
+and the tape list shows the year range ("1990–1992 · 36 events"). Times are elapsed time in the
+exported movie.
+
+Have the log in a spreadsheet instead? Convert it on the PC (also accepts .csv or an OGM .txt):
 
 ```
 pip install openpyxl
@@ -91,10 +105,9 @@ python tools/import_chapters.py "Tape 03 log.xlsx" "E:\Movies\Tape_03_FinalExpor
 python tools/import_chapters.py "Tape 03 log.xlsx" "E:\Movies\Tape_03_FinalExport1080p.mp4"
 ```
 
-It guesses the time and description columns from the headers (Time/Start/Timestamp, Description/
-Event/Title...) or the contents; `--time-col`, `--title-col`, `--prefix-col Date`, `--offset` and
-`--sheet` override it. While a tape plays, the event name shows for a few seconds as each one starts
-and on the pause screen, and Up/Down jump to the previous/next event.
+It guesses the time and description columns; `--time-col`, `--title-col`, `--prefix-col Date`,
+`--offset` and `--sheet` override it. While a tape plays, each event's name shows for a few seconds
+as it starts and on the pause screen, and Up/Down jump to the previous/next event.
 
 ## Resume rules
 Saved every ~10 s while playing and when stopped. Stopped in the first minute: the old point is

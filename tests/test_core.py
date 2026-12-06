@@ -98,3 +98,35 @@ def test_chapters_sidecar_roundtrip(tmp_path):
     assert scan_movies(m)[0].chapters == ch          # sidecar isn't listed as a movie
     assert len(scan_movies(m)) == 1
     assert chapter_at(ch, 10) == 0 and chapter_at(ch, 900) == 1
+
+
+OGM_SAMPLE = """CHAPTER01=00:00:00.000
+CHAPTER01NAME=June 2, 1990 Backyard picnic
+CHAPTER02=00:01:09.000
+CHAPTER02NAME=December 18, 1991  School holiday program
+CHAPTER03=01:22:49.500
+CHAPTER03NAME=Fishing trip, no date
+"""
+
+
+def test_ogm_and_dates(tmp_path):
+    from vhs4all.chapters import load_sidecar, parse_ogm, split_date, to_ogm
+    ch = parse_ogm(OGM_SAMPLE)
+    assert [(c.start, c.date, c.title) for c in ch] == [
+        (0, "Jun 2, 1990", "Backyard picnic"),
+        (69, "Dec 18, 1991", "School holiday program"),
+        (4969.5, "", "Fishing trip, no date"),
+    ]
+    assert ch[0].label == "Jun 2, 1990 – Backyard picnic"
+    assert parse_ogm(to_ogm(ch)) == ch                      # round trip
+    assert split_date("6/2/1990 Picnic")[:2] == ("Jun 2, 1990", 1990)
+    assert split_date("1990-06-02: Picnic")[2] == "Picnic"
+    assert split_date("Mayday parade 1990") == ("", None, "Mayday parade 1990")
+    # Same name as the movie, .txt, is picked up
+    (tmp_path / "Tape_09.mp4").write_bytes(b"x")
+    (tmp_path / "Tape_09.txt").write_text(OGM_SAMPLE)
+    assert len(load_sidecar(tmp_path / "Tape_09.mp4")) == 3
+    # A same-named .txt that isn't a chapter list is ignored
+    (tmp_path / "Tape_10.mp4").write_bytes(b"x")
+    (tmp_path / "Tape_10.txt").write_text("notes about this tape")
+    assert load_sidecar(tmp_path / "Tape_10.mp4") == []

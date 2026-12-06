@@ -63,12 +63,15 @@ class Backend(QObject):
             pos = self.resume.get(m.key)
             dur = self.resume.duration(m.key)
             parts = []
-            if pos:
-                parts.append(f"Stopped at {fmt_time(pos)}" + (f" of {fmt_time(dur)}" if dur else ""))
+            years = sorted({c.year for c in m.chapters if c.year})
+            if years:
+                parts.append(str(years[0]) if len(years) == 1 else f"{years[0]}\u2013{years[-1]}")
             elif m.year and str(m.year) not in m.title:
                 parts.append(str(m.year))
             if m.chapters:
                 parts.append(f"{len(m.chapters)} events")
+            if pos:
+                parts.append(f"stopped at {fmt_time(pos)}" + (f" of {fmt_time(dur)}" if dur else ""))
             sub = "   ·   ".join(parts)
             out.append({
                 "title": m.title,
@@ -142,9 +145,11 @@ class Backend(QObject):
             "title": m.title,
             "resume": pos,
             "resumeText": fmt_time(pos) if pos else "",
-            "resumeChapter": m.chapters[at].title if at >= 0 else "",
+            "resumeChapter": m.chapters[at].label if at >= 0 else "",
             "resumeChapterIndex": at,
-            "chapters": [{"start": c.start, "time": fmt_time(c.start), "title": c.title} for c in m.chapters],
+            "chapters": [{"start": c.start, "time": fmt_time(c.start), "title": c.title, "date": c.date}
+                         for c in m.chapters],
+            "hasDates": any(c.date for c in m.chapters),
         }
 
     @Slot(int, bool)
@@ -167,7 +172,7 @@ class Backend(QObject):
             # names and to jump between events with Up/Down.
             f = self.cfg.state_dir / "now-playing-chapters.json"
             try:
-                f.write_text(json.dumps([{"start": c.start, "title": c.title} for c in movie.chapters]),
+                f.write_text(json.dumps([{"start": c.start, "title": c.label} for c in movie.chapters]),
                              encoding="utf-8")
                 extra.append(f"--script-opts=vhs4all-chapters={f}")
             except OSError:

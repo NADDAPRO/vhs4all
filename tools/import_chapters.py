@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Turn a tape's log spreadsheet (Excel .xlsx or .csv) into the chapters file the
-player reads ("<movie name>.chapters.csv", next to the movie).
+"""Turn a tape's log (Excel .xlsx, .csv, or an OGM chapters .txt) into the events
+file the player reads: a .txt with the same name as the movie, next to it.
+(If you already have an OGM .txt like CHAPTER01=... you can also just rename it.)
 
     python tools/import_chapters.py "Tape 03 log.xlsx" "E:\\Movies\\Tape_03_FinalExport1080p.mp4" --dry-run
     python tools/import_chapters.py "Tape 03 log.xlsx" "E:\\Movies\\Tape_03_FinalExport1080p.mp4"
@@ -22,7 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from vhs4all.chapters import Chapter, fmt_time, parse_time, sidecar_path, write_sidecar  # noqa: E402
+from vhs4all.chapters import fmt_time, make_chapter, parse_ogm, parse_time, sidecar_path, write_sidecar  # noqa: E402
 
 TIME_WORDS = ("start", "time", "timestamp", "begin", "timecode", "tc", "in", "counter", "position")
 TITLE_WORDS = ("description", "desc", "event", "title", "subject", "contents", "content", "notes", "note", "what")
@@ -88,6 +89,12 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="show what would be written")
     a = ap.parse_args()
 
+    if a.log.suffix.lower() == ".txt":
+        chapters = parse_ogm(a.log.read_text(encoding="utf-8-sig", errors="replace"))
+        if not chapters:
+            sys.exit("No CHAPTERxx= lines found in that .txt")
+        return finish(chapters, 0, a)
+
     rows = [r for r in read_rows(a.log, a.sheet) if any(c not in (None, "") for c in r)]
     h = find_header(rows)
     header = rows[h] if h is not None else None
@@ -118,11 +125,14 @@ def main() -> int:
         if t is None or not title:
             skipped += 1
             continue
-        chapters.append(Chapter(max(0.0, t + a.offset), " ".join(title.split())))
+        chapters.append(make_chapter(max(0.0, t + a.offset), title))
+    return finish(chapters, skipped, a)
 
+
+def finish(chapters, skipped, a) -> int:
     for c in chapters:
-        print(f"  {fmt_time(c.start):>8}  {c.title}")
-    print(f"{len(chapters)} chapters, {skipped} rows skipped (no time or no title)")
+        print(f"  {fmt_time(c.start):>8}  {c.date:>13}  {c.title}")
+    print(f"{len(chapters)} events, {skipped} rows skipped (no time or no title)")
     if not chapters:
         return 1
     if a.dry_run:

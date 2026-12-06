@@ -17,11 +17,12 @@ Item {
         var r = []
         if (info.resume > 0)
             r.push({ kind: "resume", time: info.resumeText, title: "Keep watching",
-                     detail: info.resumeChapter !== "" ? info.resumeChapter : "" })
-        r.push({ kind: "start", time: "0:00", title: "Start from the beginning", detail: "" })
+                     detail: info.resumeChapter !== "" ? info.resumeChapter : "", date: "" })
+        r.push({ kind: "start", time: "0:00", title: "Start from the beginning", detail: "", date: "" })
         var ch = info.chapters || []
         for (var i = 0; i < ch.length; i++)
-            r.push({ kind: "event", time: ch[i].time, title: ch[i].title, detail: "", start: ch[i].start })
+            r.push({ kind: "event", time: ch[i].time, title: ch[i].title, detail: "", start: ch[i].start,
+                     date: ch[i].date })
         rows = r
         list.currentIndex = 0
         list.positionViewAtBeginning()
@@ -71,24 +72,31 @@ Item {
             readonly property bool sel: ListView.isCurrentItem
             readonly property bool special: modelData.kind !== "event"
             width: list.width
-            height: (modelData.detail !== "" ? 130 : 96) * theme.u
+            height: Math.max(96 * theme.u, textCol.implicitHeight + 34 * theme.u)
             radius: 20 * theme.u
             color: sel ? theme.highlight : (special ? "#2b4566" : theme.tile)
             border.color: sel ? "white" : "transparent"; border.width: 7 * theme.u
             Text {
                 id: timeText
-                x: 30 * theme.u; width: 200 * theme.u
+                // Dates mean more to the family than tape positions, so show the
+                // date when the tape's log has them, otherwise the time on the tape.
+                x: 30 * theme.u; width: (root.info.hasDates ? 330 : 200) * theme.u
                 anchors.verticalCenter: parent.verticalCenter
                 horizontalAlignment: Text.AlignRight
-                text: modelData.kind === "resume" ? "▶" : (modelData.kind === "start" ? "↺" : modelData.time)
+                text: modelData.kind === "resume" ? "▶" : (modelData.kind === "start" ? "↺"
+                      : (root.info.hasDates && modelData.date !== "" ? modelData.date : modelData.time))
                 color: sel ? theme.highlightText : theme.dim
                 font.pixelSize: 44 * theme.u; font.family: theme.font
             }
             Column {
+                id: textCol
                 anchors { left: timeText.right; leftMargin: 40 * theme.u; right: parent.right
                           rightMargin: 30 * theme.u; verticalCenter: parent.verticalCenter }
                 Text {
+                    // The highlighted event shows its whole name (up to 3 lines).
                     width: parent.width; elide: Text.ElideRight
+                    wrapMode: sel ? Text.WordWrap : Text.NoWrap
+                    maximumLineCount: sel ? 3 : 1
                     text: modelData.kind === "resume" ? "Keep watching from " + modelData.time : modelData.title
                     color: sel ? theme.highlightText : theme.text
                     font.pixelSize: 50 * theme.u; font.family: theme.font
