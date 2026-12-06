@@ -3,6 +3,7 @@ library, resume, player and tv modules know nothing about Qt."""
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import random
 import sys
@@ -13,6 +14,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from . import config as config_mod
+from .chapters import chapter_at, fmt_time
 from .library import Movie, scan_movies, scan_photos
 from .player import MpvPlayer, PlaybackResult
 from .resume import ResumeStore
@@ -20,12 +22,6 @@ from .tv import make_tv
 
 log = logging.getLogger("vhs4all")
 QML_DIR = Path(__file__).resolve().parent / "qml"
-
-
-def fmt_time(seconds: float) -> str:
-    s = int(seconds)
-    h, m = divmod(s // 60, 60)
-    return f"{h}:{m:02d}:{s % 60:02d}" if h else f"{m}:{s % 60:02d}"
 
 
 class Backend(QObject):
@@ -66,16 +62,21 @@ class Backend(QObject):
         for m in self._movies:
             pos = self.resume.get(m.key)
             dur = self.resume.duration(m.key)
+            parts = []
             if pos:
-                sub = f"Stopped at {fmt_time(pos)}" + (f" of {fmt_time(dur)}" if dur else "")
-            else:
-                sub = str(m.year) if m.year and str(m.year) not in m.title else ""
+                parts.append(f"Stopped at {fmt_time(pos)}" + (f" of {fmt_time(dur)}" if dur else ""))
+            elif m.year and str(m.year) not in m.title:
+                parts.append(str(m.year))
+            if m.chapters:
+                parts.append(f"{len(m.chapters)} events")
+            sub = "   ·   ".join(parts)
             out.append({
                 "title": m.title,
                 "subtitle": sub,
                 "thumb": QUrl.fromLocalFile(str(m.thumb)).toString() if m.thumb else "",
                 "hasResume": pos > 0,
                 "resumeText": fmt_time(pos) if pos else "",
+                "chapterCount": len(m.chapters),
             })
         return out
 
@@ -129,8 +130,30 @@ class Backend(QObject):
         if self._playing is None and self._drive_present() != self._drive_ok:
             self.rescan()
 
+    @Slot(int, result="QVariantMap")
+    def tape(self, index: int):
+        """Everything the tape screen shows: resume point and the list of events."""
+        if not (0 <= index < len(self._movies)):
+            return {}
+        m = self._movies[index]
+        pos = self.resume.get(m.key)
+        at = chapter_at(m.chapters, pos) if pos else -1
+        return {
+            "title": m.title,
+            "resume": pos,
+            "resumeText": fmt_time(pos) if pos else "",
+            "resumeChapter": m.chapters[at].title if at >= 0 else "",
+            "resumeChapterIndex": at,
+            "chapters": [{"start": c.start, "time": fmt_time(c.start), "title": c.title} for c in m.chapters],
+        }
+
     @Slot(int, bool)
     def play(self, index: int, from_start: bool):
+        if 0 <= index < len(self._movies):
+            self.playAt(index, 0.0 if from_start else self.resume.get(self._movies[index].key))
+
+    @Slot(int, float)
+    def playAt(self, index: int, start: float):
         if self._playing is not None or not (0 <= index < len(self._movies)):
             return
         movie = self._movies[index]
@@ -138,14 +161,25 @@ class Backend(QObject):
             self.message.emit("That movie can't be found. Is the movie drive plugged in?")
             self.rescan()
             return
-        start = 0.0 if from_start else self.resume.get(movie.key)
+        extra = []
+        if movie.chapters:
+            # The mpv script (config/mpv/scripts/vhs4all.lua) reads this to show event
+            # names and to jump between events with Up/Down.
+            f = self.cfg.state_dir / "now-playing-chapters.json"
+            try:
+                f.write_text(json.dumps([{"start": c.start, "title": c.title} for c in movie.chapters]),
+                             encoding="utf-8")
+                extra.append(f"--script-opts=vhs4all-chapters={f}")
+            except OSError:
+                log.exception("Could not write chapter list for mpv")
         self._playing = movie
         self._last_saved = start
         self.playingChanged.emit()
         try:
             self.player.play(movie.path, start,
                              on_progress=lambda p, d: self._progress.emit(p, d),
-                             on_done=lambda r: self._playbackDone.emit(r))
+                             on_done=lambda r: self._playbackDone.emit(r),
+                             extra=extra)
         except Exception:
             log.exception("Could not start mpv")
             self._playing = None
@@ -230,6 +264,7 @@ def main(argv: list[str] | None = None) -> int:
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
     engine.rootContext().setContextProperty("startFullscreen", cfg.fullscreen)
+    engine.rootContext().setContextProperty("uiScale", cfg.ui_scale)
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
     if not engine.rootObjects():
         log.error("QML failed to load")

@@ -13,8 +13,10 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from .chapters import Chapter, from_json, load_sidecar
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +34,7 @@ class Movie:
     title: str
     year: int | None
     thumb: Path | None
+    chapters: list[Chapter] = field(default_factory=list)
 
 
 def _visible_files(root: Path):
@@ -90,6 +93,7 @@ def scan_movies(movies_dir: Path) -> list[Movie]:
             title=o.get("title", title),
             year=o.get("year", year),
             thumb=_find_thumb(p, o.get("thumb")),
+            chapters=from_json(o.get("chapters")) or load_sidecar(p),
         ))
     movies.sort(key=lambda m: (m.year is None, m.year or 0, m.title.lower()))
     return movies

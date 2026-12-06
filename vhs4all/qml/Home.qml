@@ -23,7 +23,7 @@ Item {
     Text {
         id: clock
         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 70 * theme.u }
-        color: theme.dim; font.pixelSize: 64 * theme.u; font.family: theme.font
+        color: theme.dim; font.pixelSize: 54 * theme.u; font.family: theme.font
         function refresh() { text = Qt.formatDateTime(new Date(), "dddd, MMMM d   ·   h:mm AP") }
         Component.onCompleted: refresh()
         Timer { interval: 10000; running: true; repeat: true; onTriggered: clock.refresh() }
@@ -36,7 +36,7 @@ Item {
             model: root.tiles
             Rectangle {
                 readonly property bool sel: index === root.current
-                width: 500 * theme.u; height: 560 * theme.u
+                width: 440 * theme.u; height: 490 * theme.u
                 radius: 40 * theme.u
                 color: sel ? theme.highlight : theme.tile
                 border.color: sel ? "white" : "transparent"
@@ -48,14 +48,14 @@ Item {
                     spacing: 30 * theme.u
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: modelData.icon; font.pixelSize: 170 * theme.u; font.family: theme.emoji
+                        text: modelData.icon; font.pixelSize: 140 * theme.u; font.family: theme.emoji
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: modelData.label
                         color: parent.parent.sel ? theme.highlightText : theme.text
-                        font.pixelSize: 90 * theme.u; font.bold: true; font.family: theme.font
+                        font.pixelSize: 76 * theme.u; font.bold: true; font.family: theme.font
                         lineHeight: 0.95
                     }
                 }
@@ -66,6 +66,6 @@ Item {
     Text {
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 60 * theme.u }
         text: "◀ ▶  to choose        OK  to open"
-        color: theme.dim; font.pixelSize: 48 * theme.u; font.family: theme.font
+        color: theme.dim; font.pixelSize: 40 * theme.u; font.family: theme.font
     }
 }

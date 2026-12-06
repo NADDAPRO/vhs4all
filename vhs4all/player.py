@@ -44,7 +44,7 @@ class MpvPlayer:
     def playing(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
 
-    def command_line(self, path: Path, start: float) -> list[str]:
+    def command_line(self, path: Path, start: float, extra: list[str] | None = None) -> list[str]:
         args = [
             self.mpv_binary,
             f"--config-dir={self.config_dir}",
@@ -59,13 +59,14 @@ class MpvPlayer:
         ]
         if start > 0:
             args.append(f"--start={start:.1f}")
-        args += self.extra_args
+        args += self.extra_args + (extra or [])
         args += ["--", str(path)]
         return args
 
     def play(self, path: Path, start: float,
              on_progress: Callable[[float | None, float | None], None],
-             on_done: Callable[[PlaybackResult], None]) -> None:
+             on_done: Callable[[PlaybackResult], None],
+             extra: list[str] | None = None) -> None:
         """Start playback and return at once. Callbacks run on a worker thread."""
         with self._lock:
             if self.playing:
@@ -74,7 +75,7 @@ class MpvPlayer:
                 os.unlink(self.sock_path)
             except FileNotFoundError:
                 pass
-            cmd = self.command_line(path, start)
+            cmd = self.command_line(path, start, extra)
             log.info("mpv: %s", " ".join(cmd))
             self._proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
         threading.Thread(target=self._watch, args=(self._proc, on_progress, on_done),

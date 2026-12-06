@@ -72,3 +72,29 @@ def test_media_subdirs_case_insensitive(tmp_path):
     cfg = Config(media_root=tmp_path)
     assert cfg.movies_dir == tmp_path / "movies"
     assert cfg.photos_dir == tmp_path / "Photos"     # missing: falls back to the default name
+
+
+def test_parse_time_formats():
+    import datetime as d
+    from vhs4all.chapters import parse_time
+    assert parse_time("1:02:03") == 3723
+    assert parse_time("62:03") == 3723
+    assert parse_time("0:00:05.5") == 5.5
+    assert parse_time(d.time(1, 2, 3)) == 3723
+    assert parse_time(d.timedelta(hours=2)) == 7200
+    assert abs(parse_time(0.0434027778) - 3750) < 0.01      # Excel day fraction
+    assert parse_time("Christmas") is None
+    assert parse_time("1:75:00") is None
+
+
+def test_chapters_sidecar_roundtrip(tmp_path):
+    from vhs4all.chapters import Chapter, chapter_at, load_sidecar, write_sidecar
+    from vhs4all.library import scan_movies
+    m = tmp_path / "Movies"
+    touch(m / "Tape_03.mp4")
+    write_sidecar(m / "Tape_03.mp4", [Chapter(872, "Birthday"), Chapter(0, "Christmas"), Chapter(872, "dup")])
+    ch = load_sidecar(m / "Tape_03.mp4")
+    assert [(c.start, c.title) for c in ch] == [(0, "Christmas"), (872, "dup")]
+    assert scan_movies(m)[0].chapters == ch          # sidecar isn't listed as a movie
+    assert len(scan_movies(m)) == 1
+    assert chapter_at(ch, 10) == 0 and chapter_at(ch, 900) == 1

@@ -25,8 +25,9 @@ Keys stand in for the remote: **arrows**, **Enter** = OK, **Esc / Backspace** = 
 | Screen | Up/Down | Left/Right | OK | Back |
 |---|---|---|---|---|
 | Home (3 tiles) | – | move | open | first tile |
-| Home Movies list | move | – | play (asks *Keep watching / Start over* if stopped part-way) | home |
-| Playing (mpv) | – | 30 s back / forward | pause / play | stop, save place, back to list |
+| Home Movies list | move | – | open the tape (plays at once if it has no events and no resume point) | home |
+| Tape | move | – | play from *Keep watching*, *Start from the beginning*, or any event | back to the list |
+| Playing (mpv) | previous / next event | 30 s back / forward | pause / play (shows the event name) | stop, save place, back to list |
 | Photos | – | previous / next | pause | home |
 | "Watching TV" | any button: switch the TV back to the Pi, go home | | | |
 
@@ -35,17 +36,18 @@ Keys stand in for the remote: **arrows**, **Enter** = OK, **Esc / Backspace** = 
 ```
 vhs4all/
   app.py        Qt/QML front end + Backend object (the only Qt-aware Python)
-  qml/          Main (key routing) · Home · MovieList · Slideshow · MessageScreen · Theme
+  qml/          Main (key routing) · Home · MovieList · TapeScreen · Slideshow · MessageScreen · Theme
   library.py    finds movies/photos, titles from "YYYY - Title" names or Movies/library.json
+  chapters.py   events inside a tape (sidecar .chapters.csv), time parsing
   resume.py     resume points, atomic JSON writes (power-cut safe)
   player.py     runs mpv as a child process, polls position over mpv's IPC socket
   tv.py         TvControl: MockTv (VM) / CecTv (Pi, cec-ctl; untested on the Samsung)
 config/
   config.example.toml
-  mpv/          mpv.conf, input.conf (remote keys during playback), scripts/vhs4all.lua (big "Paused")
+  mpv/          mpv.conf, input.conf (remote keys during playback), scripts/vhs4all.lua ("Paused", event names, Up/Down)
 scripts/        dev-setup-debian.sh, run-kiosk.sh
 deploy/         vhs4all-kiosk.service (draft systemd unit: boot to cage on tty1)
-tools/          make_sample_media.sh, make_thumbnails.py (run on the PC)
+tools/          make_sample_media.sh, make_thumbnails.py, import_chapters.py (run on the PC)
 tests/          pytest for library + resume rules
 ```
 
@@ -70,6 +72,29 @@ Movies/
   .thumbs/<movie name>.jpg               made on the PC: python tools/make_thumbnails.py E:\Movies
 Photos/  (any subfolders; jpg/png/webp; EXIF rotation respected)
 ```
+
+## Events (chapters) inside a tape
+
+Long compilation tapes can list their events. Put `<movie name>.chapters.csv` next to the movie:
+
+```
+start,title
+0:00:00,1987 - Christmas morning at the farm
+0:14:32,1988 - Grandpa's 80th birthday party
+```
+
+Make it from a tape log spreadsheet (Excel or CSV) with the importer, on the PC:
+
+```
+pip install openpyxl
+python tools/import_chapters.py "Tape 03 log.xlsx" "E:\Movies\Tape_03_FinalExport1080p.mp4" --dry-run
+python tools/import_chapters.py "Tape 03 log.xlsx" "E:\Movies\Tape_03_FinalExport1080p.mp4"
+```
+
+It guesses the time and description columns from the headers (Time/Start/Timestamp, Description/
+Event/Title...) or the contents; `--time-col`, `--title-col`, `--prefix-col Date`, `--offset` and
+`--sheet` override it. While a tape plays, the event name shows for a few seconds as each one starts
+and on the pause screen, and Up/Down jump to the previous/next event.
 
 ## Resume rules
 Saved every ~10 s while playing and when stopped. Stopped in the first minute: the old point is

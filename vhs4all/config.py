@@ -25,6 +25,7 @@ class Config:
     photos_subdir: str = "Photos"
     state_dir: Path = Path("~/.local/state/vhs4all").expanduser()
     fullscreen: bool = True
+    ui_scale: float = 1.0             # 1.0 = sized for a ~50-55" TV at couch distance
     mpv_binary: str = "mpv"
     mpv_config_dir: Path = REPO_DIR / "config" / "mpv"
     hwdec: str = "auto-safe"
@@ -82,6 +83,7 @@ def load(path: str | os.PathLike | None = None) -> Config:
     cfg.photos_subdir = media.get("photos_subdir", cfg.photos_subdir)
     cfg.state_dir = _p(data.get("state", {}).get("dir", str(cfg.state_dir)))
     cfg.fullscreen = bool(data.get("display", {}).get("fullscreen", cfg.fullscreen))
+    cfg.ui_scale = float(data.get("display", {}).get("ui_scale", cfg.ui_scale))
     player = data.get("player", {})
     cfg.mpv_binary = player.get("mpv", cfg.mpv_binary)
     if "config_dir" in player:

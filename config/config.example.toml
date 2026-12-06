@@ -11,6 +11,7 @@ dir = "~/.local/state/vhs4all"  # resume points. Pi: on the small writable parti
 
 [display]
 fullscreen = true               # dev: run with --windowed instead of changing this
+ui_scale = 1.0                  # everything bigger (1.2) or smaller (0.85); 1.0 suits a 50-55" TV
 
 [player]
 mpv = "mpv"

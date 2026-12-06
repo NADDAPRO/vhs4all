@@ -11,7 +11,7 @@ Window {
     color: theme.bg
     title: "VHS4all"
 
-    Theme { id: theme; u: Math.min(win.width / 1920, win.height / 1080) }
+    Theme { id: theme; u: Math.min(win.width / 1920, win.height / 1080) * uiScale }
 
     // Which screen is showing: home, movies, photos, cable
     property string screen: "home"
@@ -50,12 +50,13 @@ Window {
             if (a === "") return
             if (screen === "home") home.handle(a)
             else if (screen === "movies") movies.handle(a)
+            else if (screen === "tape") tape.handle(a)
             else if (screen === "photos") photos.handle(a)
             else if (screen === "cable") win.go("home")
         }
     }
 
-    Timer { id: idle; interval: 30 * 60 * 1000; onTriggered: if (screen === "movies") win.go("home") }
+    Timer { id: idle; interval: 30 * 60 * 1000; onTriggered: if (screen === "movies" || screen === "tape") win.go("home") }
 
     Home {
         id: home; anchors.fill: parent; theme: theme
@@ -71,6 +72,13 @@ Window {
         id: movies; anchors.fill: parent; theme: theme
         visible: screen === "movies" && backend.driveOk
         onBack: win.go("home")
+        onOpenTape: (index) => { tape.open(index); win.go("tape") }
+    }
+
+    TapeScreen {
+        id: tape; anchors.fill: parent; theme: theme
+        visible: screen === "tape" && backend.driveOk
+        onBack: win.go("movies")
     }
 
     Slideshow {
@@ -119,7 +127,11 @@ Window {
         target: backend
         function onMessage(text) { win.notice = text }
         function onPlayingChanged() {
-            if (!backend.playing) { win.raise(); win.requestActivate(); keyCatcher.forceActiveFocus() }
+            if (!backend.playing) {
+                // Back from a movie: land on the list of tapes, with that tape highlighted.
+                if (screen === "tape") win.go("movies")
+                win.raise(); win.requestActivate(); keyCatcher.forceActiveFocus()
+            }
         }
         function onDriveOkChanged() { if (!backend.driveOk) win.go("home") }
     }
