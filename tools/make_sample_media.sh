@@ -10,11 +10,15 @@ mkdir -p "$DEST/Movies/.thumbs" "$DEST/Photos/Summer 1992"
 mk() {  # name, test pattern
   local out="$DEST/Movies/$1.mp4"
   [ -f "$out" ] && return
+  # Label goes in a text file so quotes/apostrophes in the name can't break the filter.
+  local label; label="$(mktemp)"
+  printf '%s  %%{pts:hms}' "$1" > "$label"
   ffmpeg -hide_banner -loglevel error -f lavfi -i "$2=size=1920x1080:rate=24000/1001:duration=$SECS" \
     -f lavfi -i "sine=frequency=440:duration=$SECS" \
-    -vf "drawtext=text='$1  %{pts\\:hms}':fontsize=72:fontcolor=white:box=1:boxcolor=black@0.6:x=(w-tw)/2:y=h-160" \
+    -vf "drawtext=textfile=$label:fontsize=72:fontcolor=white:box=1:boxcolor=black@0.6:x=(w-tw)/2:y=h-160" \
     -c:v libx264 -profile:v high -level 4.0 -preset veryfast -crf 28 -pix_fmt yuv420p \
     -c:a aac -b:a 192k -movflags +faststart "$out"
+  rm -f "$label"
   ffmpeg -hide_banner -loglevel error -ss 5 -i "$out" -frames:v 1 -vf scale=480:-2 "$DEST/Movies/.thumbs/$1.jpg"
 }
 mk "1987 - Christmas at Grandma's" testsrc2
