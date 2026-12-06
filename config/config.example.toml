@@ -1,0 +1,28 @@
+# VHS4all settings. Copy to ~/.config/vhs4all/config.toml (dev) or
+# /etc/vhs4all/config.toml (Pi). Everything is optional.
+
+[media]
+root = "~/vhs4all-media"        # Pi: "/media/vhs4all" (the USB SSD, mounted read-only)
+movies_subdir = "Movies"
+photos_subdir = "Photos"
+
+[state]
+dir = "~/.local/state/vhs4all"  # resume points. Pi: on the small writable partition
+
+[display]
+fullscreen = true               # dev: run with --windowed instead of changing this
+
+[player]
+mpv = "mpv"
+hwdec = "auto-safe"             # hardware decode when it works, software otherwise
+extra_args = []                 # VM video black/stuttering? try ["--vo=x11"] or ["--profile=sw-fast"]
+
+[tv]
+backend = "mock"                # "mock" in the VM, "cec" on the Pi
+cec_device = "/dev/cec0"
+cable_physical_address = "1.0.0.0"   # cable box's HDMI port (HDMI1 = 1.0.0.0). Find with: cec-ctl -S
+cable_switch_method = "active-source" # or "set-stream-path" (see architecture doc 4b/4d)
+
+[slideshow]
+seconds = 8
+shuffle = false

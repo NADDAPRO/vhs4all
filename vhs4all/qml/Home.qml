@@ -1,0 +1,71 @@
+import QtQuick
+
+// Three giant tiles. Left/Right move, OK picks.
+Item {
+    id: root
+    property var theme
+    property int current: 0
+    signal chosen(string what)
+
+    readonly property var tiles: [
+        { key: "movies", label: "Home\nMovies", icon: "🎞" },
+        { key: "photos", label: "Photos", icon: "🖼" },
+        { key: "tv",     label: "Back to\nTV",  icon: "📺" }
+    ]
+
+    function handle(a) {
+        if (a === "left") current = Math.max(0, current - 1)
+        else if (a === "right") current = Math.min(tiles.length - 1, current + 1)
+        else if (a === "ok") chosen(tiles[current].key)
+        else if (a === "back") current = 0
+    }
+
+    Text {
+        id: clock
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 70 * theme.u }
+        color: theme.dim; font.pixelSize: 64 * theme.u; font.family: theme.font
+        function refresh() { text = Qt.formatDateTime(new Date(), "dddd, MMMM d   ·   h:mm AP") }
+        Component.onCompleted: refresh()
+        Timer { interval: 10000; running: true; repeat: true; onTriggered: clock.refresh() }
+    }
+
+    Row {
+        anchors.centerIn: parent
+        spacing: 70 * theme.u
+        Repeater {
+            model: root.tiles
+            Rectangle {
+                readonly property bool sel: index === root.current
+                width: 500 * theme.u; height: 560 * theme.u
+                radius: 40 * theme.u
+                color: sel ? theme.highlight : theme.tile
+                border.color: sel ? "white" : "transparent"
+                border.width: 14 * theme.u
+                scale: sel ? 1.08 : 1.0
+                Behavior on scale { NumberAnimation { duration: 120 } }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 30 * theme.u
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: modelData.icon; font.pixelSize: 170 * theme.u; font.family: theme.emoji
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        text: modelData.label
+                        color: parent.parent.sel ? theme.highlightText : theme.text
+                        font.pixelSize: 90 * theme.u; font.bold: true; font.family: theme.font
+                        lineHeight: 0.95
+                    }
+                }
+            }
+        }
+    }
+
+    Text {
+        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 60 * theme.u }
+        text: "◀ ▶  to choose        OK  to open"
+        color: theme.dim; font.pixelSize: 48 * theme.u; font.family: theme.font
+    }
+}

@@ -1,0 +1,88 @@
+"""Configuration: a small TOML file with safe defaults.
+
+Search order: --config PATH, $VHS4ALL_CONFIG, ~/.config/vhs4all/config.toml,
+/etc/vhs4all/config.toml. A missing file is fine: defaults are used.
+"""
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_PATHS = [
+    Path("~/.config/vhs4all/config.toml").expanduser(),
+    Path("/etc/vhs4all/config.toml"),
+]
+PACKAGE_DIR = Path(__file__).resolve().parent
+REPO_DIR = PACKAGE_DIR.parent
+
+
+@dataclass
+class Config:
+    media_root: Path = Path("/media/vhs4all")
+    movies_subdir: str = "Movies"
+    photos_subdir: str = "Photos"
+    state_dir: Path = Path("~/.local/state/vhs4all").expanduser()
+    fullscreen: bool = True
+    mpv_binary: str = "mpv"
+    mpv_config_dir: Path = REPO_DIR / "config" / "mpv"
+    hwdec: str = "auto-safe"
+    mpv_extra_args: list[str] = field(default_factory=list)
+    tv_backend: str = "mock"          # "mock" or "cec"
+    cec_device: str = "/dev/cec0"
+    cable_physical_address: str = "1.0.0.0"
+    cable_switch_method: str = "active-source"  # or "set-stream-path"
+    slideshow_seconds: int = 8
+    slideshow_shuffle: bool = False
+    source_path: Path | None = None
+
+    @property
+    def movies_dir(self) -> Path:
+        return self.media_root / self.movies_subdir
+
+    @property
+    def photos_dir(self) -> Path:
+        return self.media_root / self.photos_subdir
+
+
+def _p(value: str) -> Path:
+    return Path(os.path.expandvars(value)).expanduser()
+
+
+def load(path: str | os.PathLike | None = None) -> Config:
+    cfg = Config()
+    candidates = [Path(path)] if path else []
+    if not path and os.environ.get("VHS4ALL_CONFIG"):
+        candidates.append(Path(os.environ["VHS4ALL_CONFIG"]))
+    if not path:
+        candidates += DEFAULT_PATHS
+    src = next((c for c in candidates if c.is_file()), None)
+    if path and src is None:
+        raise FileNotFoundError(path)
+    if src is None:
+        return cfg
+
+    data = tomllib.loads(src.read_text(encoding="utf-8"))
+    cfg.source_path = src
+    media = data.get("media", {})
+    cfg.media_root = _p(media.get("root", str(cfg.media_root)))
+    cfg.movies_subdir = media.get("movies_subdir", cfg.movies_subdir)
+    cfg.photos_subdir = media.get("photos_subdir", cfg.photos_subdir)
+    cfg.state_dir = _p(data.get("state", {}).get("dir", str(cfg.state_dir)))
+    cfg.fullscreen = bool(data.get("display", {}).get("fullscreen", cfg.fullscreen))
+    player = data.get("player", {})
+    cfg.mpv_binary = player.get("mpv", cfg.mpv_binary)
+    if "config_dir" in player:
+        cfg.mpv_config_dir = _p(player["config_dir"])
+    cfg.hwdec = player.get("hwdec", cfg.hwdec)
+    cfg.mpv_extra_args = list(player.get("extra_args", cfg.mpv_extra_args))
+    tv = data.get("tv", {})
+    cfg.tv_backend = tv.get("backend", cfg.tv_backend)
+    cfg.cec_device = tv.get("cec_device", cfg.cec_device)
+    cfg.cable_physical_address = tv.get("cable_physical_address", cfg.cable_physical_address)
+    cfg.cable_switch_method = tv.get("cable_switch_method", cfg.cable_switch_method)
+    show = data.get("slideshow", {})
+    cfg.slideshow_seconds = int(show.get("seconds", cfg.slideshow_seconds))
+    cfg.slideshow_shuffle = bool(show.get("shuffle", cfg.slideshow_shuffle))
+    return cfg

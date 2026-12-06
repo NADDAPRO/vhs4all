@@ -1,0 +1,128 @@
+import QtQuick
+import QtQuick.Window
+
+Window {
+    id: win
+    // Fullscreen: fill the screen even with no window manager (cage, or a bare X server).
+    width: startFullscreen ? Screen.width : 1280
+    height: startFullscreen ? Screen.height : 720
+    visible: true
+    visibility: startFullscreen ? Window.FullScreen : Window.Windowed
+    color: theme.bg
+    title: "VHS4all"
+
+    Theme { id: theme; u: Math.min(win.width / 1920, win.height / 1080) }
+
+    // Which screen is showing: home, movies, photos, cable
+    property string screen: "home"
+    property int movieIndex: 0
+    property string notice: ""
+
+    function go(name) { screen = name; keyCatcher.forceActiveFocus() }
+
+    // Every remote button arrives here as a key, and is turned into one of six
+    // actions. The IR remote (Flirc / ir-keytable) and keyboard both look like keys.
+    function actionFor(key) {
+        switch (key) {
+        case Qt.Key_Up: return "up"
+        case Qt.Key_Down: return "down"
+        case Qt.Key_Left: return "left"
+        case Qt.Key_Right: return "right"
+        case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Space: case Qt.Key_Select:
+        case Qt.Key_MediaPlay: case Qt.Key_MediaTogglePlayPause: return "ok"
+        case Qt.Key_Escape: case Qt.Key_Backspace: case Qt.Key_Back:
+        case Qt.Key_MediaStop: case Qt.Key_Home: return "back"
+        }
+        return ""
+    }
+
+    Item {
+        id: keyCatcher
+        anchors.fill: parent
+        focus: true
+        Keys.onPressed: (event) => {
+            event.accepted = true
+            idle.restart()
+            var a = win.actionFor(event.key)
+            if (backend.playing) { backend.forwardKey(a); return }   // mpv has the screen
+            if (backend.wake()) { win.go("home"); return }   // TV was on cable
+            if (win.notice !== "") { win.notice = ""; return }
+            if (a === "") return
+            if (screen === "home") home.handle(a)
+            else if (screen === "movies") movies.handle(a)
+            else if (screen === "photos") photos.handle(a)
+            else if (screen === "cable") win.go("home")
+        }
+    }
+
+    Timer { id: idle; interval: 30 * 60 * 1000; onTriggered: if (screen === "movies") win.go("home") }
+
+    Home {
+        id: home; anchors.fill: parent; theme: theme
+        visible: screen === "home" && backend.driveOk
+        onChosen: (what) => {
+            if (what === "movies") { movies.reset(); win.go("movies") }
+            else if (what === "photos") { win.go("photos") }
+            else if (what === "tv") { win.go("cable"); backend.backToTv() }
+        }
+    }
+
+    MovieList {
+        id: movies; anchors.fill: parent; theme: theme
+        visible: screen === "movies" && backend.driveOk
+        onBack: win.go("home")
+    }
+
+    Slideshow {
+        id: photos; anchors.fill: parent; theme: theme
+        running: screen === "photos" && backend.driveOk
+        visible: running
+        onBack: win.go("home")
+    }
+
+    MessageScreen {
+        anchors.fill: parent; theme: theme
+        visible: screen === "cable"
+        big: "Watching TV"
+        small: backend.mockTv
+               ? "(Test mode: the TV would switch to the cable box now.)\nPress any button to come back."
+               : "Press any button on the movie remote\nto come back to Home Movies."
+    }
+
+    MessageScreen {
+        anchors.fill: parent; theme: theme
+        visible: !backend.driveOk
+        big: "Please plug in the movie drive"
+        small: "The movies will appear by themselves\na few seconds after it is plugged in."
+    }
+
+    // While mpv starts, cover the menu so nothing flickers.
+    Rectangle { anchors.fill: parent; color: "black"; visible: backend.playing }
+
+    // Friendly notice (errors). Any button or 6 seconds dismisses it.
+    Rectangle {
+        visible: win.notice !== ""
+        anchors.centerIn: parent
+        width: parent.width * 0.75; height: noticeText.implicitHeight + 120 * theme.u
+        radius: 30 * theme.u; color: "#7a1f1f"; border.color: "white"; border.width: 6 * theme.u
+        Text {
+            id: noticeText
+            anchors.centerIn: parent; width: parent.width - 120 * theme.u
+            text: win.notice; color: "white"; wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: 64 * theme.u; font.family: theme.font
+        }
+        Timer { running: parent.visible; interval: 6000; onTriggered: win.notice = "" }
+    }
+
+    Connections {
+        target: backend
+        function onMessage(text) { win.notice = text }
+        function onPlayingChanged() {
+            if (!backend.playing) { win.raise(); win.requestActivate(); keyCatcher.forceActiveFocus() }
+        }
+        function onDriveOkChanged() { if (!backend.driveOk) win.go("home") }
+    }
+
+    Component.onCompleted: keyCatcher.forceActiveFocus()
+}
