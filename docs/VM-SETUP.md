@@ -1,4 +1,4 @@
-# VHS4all dev VM on DylanDesktop (VirtualBox)
+# VHS4all dev VM on a Windows PC (VirtualBox)
 
 Goal: a Debian 13 "trixie" x86 VM that matches Raspberry Pi OS (also trixie), where the app runs
 with the TV/CEC side mocked. You edit from Windows with **VS Code Remote-SSH**, which is exactly
@@ -18,7 +18,9 @@ how you'll work on the real Pi later, so nothing about the workflow changes when
 - Display: **VMSVGA**, 128 MB video memory, **3D acceleration on** (turn it off if video playback is black or glitchy).
 - Network: NAT, then *Settings > Network > Port Forwarding*: `ssh  TCP  127.0.0.1  2222 -> 22`.
 - Install Debian: in *Software selection* tick **Debian desktop + GNOME** and **SSH server**.
-  Create your user (e.g. `dylan`) with sudo (leave the root password empty so your user gets sudo).
+  Create your user (e.g. `dev`). **Leave the root password empty** so your user gets sudo.
+  (If you set one by mistake: `su -`, `/usr/sbin/usermod -aG sudo <you>`, reboot, check `sudo whoami`,
+  and only then `sudo passwd -l root`.)
 
 ## 3. Inside the VM
 ```bash
@@ -34,7 +36,7 @@ sudo sh /media/cdrom0/VBoxLinuxAdditions.run && sudo reboot
 Host vhs-vm
   HostName 127.0.0.1
   Port 2222
-  User dylan
+  User dev
 ```
 Then `ssh-copy-id`-equivalent (paste your Windows public key into `~/.ssh/authorized_keys` in the VM)
 and in VS Code: *Remote-SSH: Connect to Host... > vhs-vm*. Later the Pi is just another `Host` entry
@@ -42,7 +44,7 @@ and in VS Code: *Remote-SSH: Connect to Host... > vhs-vm*. Later the Pi is just 
 
 ## 5. Get the code and run it
 ```bash
-git clone <repo URL> ~/vhs4all       # or unzip vhs4all.zip from the project files
+git clone https://github.com/NADDAPRO/vhs4all.git ~/vhs4all
 cd ~/vhs4all
 scripts/dev-setup-debian.sh          # apt packages; falls back to pip for PySide6 if needed
 tools/make_sample_media.sh           # fake movie drive in ~/vhs4all-media (takes ~1 min)

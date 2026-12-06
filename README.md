@@ -1,9 +1,14 @@
 # VHS4all app
 
-A TV menu for home movies and photos that someone with no tech background can use with
-**arrows, OK and Back**. Built in a Debian VM first, then on a Raspberry Pi 5.
+A Raspberry Pi appliance that plays digitized home movies (VHS transfers) and a photo slideshow
+on a TV, for people with little or no tech background. Everything works with **arrows, OK and
+Back** on a simple remote. It boots straight into a few giant tiles, survives power cuts, and
+"Back" always gets you home.
 
-Design notes and decisions live in `VHS4all-architecture.md` (project files).
+![Home screen](docs/screens/home.png)
+
+Status: early. The menu, playback with resume, and slideshow work on Debian 13 (x86 VM).
+Raspberry Pi 5 bring-up, HDMI-CEC input switching and a scripted OS build come next.
 
 ## Run it (dev VM)
 
@@ -71,6 +76,9 @@ Saved every ~10 s while playing and when stopped. Stopped in the first minute: t
 kept (so a mistaken "Start over" doesn't lose their place). Stopped in the last 90 s or played to
 the end: cleared. Resumes 5 s early so the scene is recognisable.
 
-## Not done yet
+## Not done yet (roadmap)
 CEC key input, idle behaviour (screensaver/slideshow), provisioning script + read-only root,
 Plymouth splash, Tailscale/firewall, admin page. See the architecture doc's dev plan.
+
+## License
+MIT, see `LICENSE`.
