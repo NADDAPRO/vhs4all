@@ -49,7 +49,7 @@ tools/make_sample_media.sh           # fake movie drive in ~/vhs4all-media (take
 python3 -m vhs4all --windowed --media ~/vhs4all-media
 ```
 Run the app from the **VM's own GNOME terminal** (it needs the VM's screen), or over SSH with
-`DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 python3 -m vhs4all ...` while you're logged in on the VM console.
+`export XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 QT_QPA_PLATFORM=wayland` first, while you're logged in to GNOME on the VM console.
 
 Keys: arrows, Enter = OK, Esc/Backspace = Back. Play a sample, press Right a few times, Esc after a
 minute or so, then open it again to see "Keep watching / Start over".
