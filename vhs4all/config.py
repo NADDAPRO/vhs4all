@@ -39,11 +39,22 @@ class Config:
 
     @property
     def movies_dir(self) -> Path:
-        return self.media_root / self.movies_subdir
+        return _find_subdir(self.media_root, self.movies_subdir)
 
     @property
     def photos_dir(self) -> Path:
-        return self.media_root / self.photos_subdir
+        return _find_subdir(self.media_root, self.photos_subdir)
+
+
+def _find_subdir(root: Path, name: str) -> Path:
+    """root/name, but forgiving about case ("movies", "MOVIES" also work)."""
+    exact = root / name
+    if exact.is_dir() or not root.is_dir():
+        return exact
+    for child in root.iterdir():
+        if child.is_dir() and child.name.lower() == name.lower():
+            return child
+    return exact
 
 
 def _p(value: str) -> Path:

@@ -64,3 +64,11 @@ def test_resume_rules(tmp_path):
 def test_resume_corrupt_file(tmp_path):
     (tmp_path / "resume.json").write_text("{not json")
     assert ResumeStore(tmp_path).get("x") == 0
+
+
+def test_media_subdirs_case_insensitive(tmp_path):
+    from vhs4all.config import Config
+    (tmp_path / "movies").mkdir()
+    cfg = Config(media_root=tmp_path)
+    assert cfg.movies_dir == tmp_path / "movies"
+    assert cfg.photos_dir == tmp_path / "Photos"     # missing: falls back to the default name

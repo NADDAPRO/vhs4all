@@ -235,4 +235,8 @@ def main(argv: list[str] | None = None) -> int:
         log.error("QML failed to load")
         return 1
     app.aboutToQuit.connect(backend.shutdown)
-    return app.exec()
+    code = app.exec()
+    # Tear the QML down before the backend it binds to; otherwise every binding
+    # re-evaluates against a deleted backend on exit ("Cannot read property ... of null").
+    del engine
+    return code
