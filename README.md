@@ -7,8 +7,33 @@ Back** on a simple remote. It boots straight into a few giant tiles, survives po
 
 ![Home screen](docs/screens/home.png)
 
-Status: early. The menu, playback with resume, and slideshow work on Debian 13 (x86 VM).
+Status: early (v0.2.0). Working on Debian 13 (x86 VM): the menu, playback with resume, events
+(chapters) inside tapes, the photo slideshow, and a **hidden Settings screen** (below).
 Raspberry Pi 5 bring-up, HDMI-CEC input switching and a scripted OS build come next.
+
+## Hidden Settings screen (for family/staff)
+
+> **It's there, it's just hidden.** On the **Home** screen (or the "Please plug in the movie drive"
+> screen) press **▲ ▲ ▼ ▼ ◀ ▶ ◀ ▶** within 10 seconds.
+
+- **Status** (read-only): version, OS, uptime, clock sync, Wi-Fi + signal, local and internet IP,
+  internet yes/no, Tailscale, movie folder (counts, free space), screen heartbeat, Pi power/heat,
+  memory, disk. A coloured bar on top sums it up.
+- **Wi-Fi**: pick a network, type the password on an on-screen keyboard (also for a changed
+  password or a hidden network). NetworkManager on the Pi; pretend networks in the VM.
+- **Movie drive**: *Automatic* (configured folder, else the first USB drive with Movies/Photos)
+  or a folder you pick or type; remembered in `state/settings.json`.
+- Remote only (arrows, OK, Back). Back steps out; Settings closes itself after 5 minutes idle.
+- Change the sequence with `[settings] unlock_code` in `config.toml` (4+ of up/down/left/right/ok).
+- **Not on the TV, SSH only:** package updates, logs, restarts. `python3 -m vhs4all.diagnostics`
+  prints the Status page over SSH, including whether the screen is still answering and whether
+  a movie is playing. Updates must never restart the kiosk on their own.
+
+Details, screenshots and the Pi notes: [docs/SETTINGS.md](docs/SETTINGS.md).
+
+| | |
+|---|---|
+| ![Settings: Status](docs/screens/settings-status.png) | ![Settings: Wi-Fi](docs/screens/settings-wifi.png) |
 
 ## Run it (dev VM)
 
