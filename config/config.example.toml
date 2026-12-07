@@ -2,7 +2,8 @@
 # /etc/vhs4all/config.toml (Pi). Everything is optional.
 
 [media]
-root = "~/vhs4all-media"        # Pi: "/media/vhs4all" (the USB SSD, mounted read-only)
+root = "~/vhs4all-media"        # Pi: "/media/vhs4all". If it has no Movies/Photos folder, USB drives
+                                # under /media, /run/media and /mnt are searched. Settings > Movie drive overrides it.
 movies_subdir = "Movies"
 photos_subdir = "Photos"
 
@@ -27,3 +28,10 @@ cable_switch_method = "active-source" # or "set-stream-path" (see architecture d
 [slideshow]
 seconds = 8
 shuffle = false
+
+[settings]
+# Hidden Settings screen (Wi-Fi, movie drive, status) for family or staff: press this
+# sequence on the remote while the Home screen shows. 4+ of: up down left right ok.
+unlock_code = "up up down down left right left right"
+wifi = "auto"                   # "auto": NetworkManager if there is a Wi-Fi adapter, else pretend networks (VM)
+wan_ip_url = "https://api.ipify.org"   # shows the internet address on the Status page; "" = don't look it up

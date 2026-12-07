@@ -30,6 +30,7 @@ Keys stand in for the remote: **arrows**, **Enter** = OK, **Esc / Backspace** = 
 | Playing (mpv) | previous / next event | 30 s back / forward | pause / play (shows the event name) | stop, save place, back to list |
 | Photos | – | previous / next | pause | home |
 | "Watching TV" | any button: switch the TV back to the Pi, go home | | | |
+| Settings (hidden) | ▲ ▲ ▼ ▼ ◀ ▶ ◀ ▶ on Home opens it: Status, Wi-Fi, Movie drive. See [docs/SETTINGS.md](docs/SETTINGS.md) | | | |
 
 ## How it fits together
 
@@ -37,16 +38,21 @@ Keys stand in for the remote: **arrows**, **Enter** = OK, **Esc / Backspace** = 
 vhs4all/
   app.py        Qt/QML front end + Backend object (the only Qt-aware Python)
   qml/          Main (key routing) · Home · MovieList · TapeScreen · Slideshow · MessageScreen · Theme
+                Settings · SettingsList · OnScreenKeyboard (hidden settings for family/staff)
   library.py    finds movies/photos, titles from "YYYY - Title" names or Movies/library.json
   chapters.py   events inside a tape (same-name .txt, OGM format), dates, time parsing
   resume.py     resume points, atomic JSON writes (power-cut safe)
   player.py     runs mpv as a child process, polls position over mpv's IPC socket
   tv.py         TvControl: MockTv (VM) / CecTv (Pi, cec-ctl; untested on the Samsung)
+  wifi.py       Wi-Fi list/join: NmcliWifi (NetworkManager) / MockWifi (VM)
+  media.py      finds the movie drive (automatic or picked in Settings), settings.json
+  diagnostics.py  Status page facts + heartbeat; also `python3 -m vhs4all.diagnostics` over SSH
 config/
   config.example.toml
   mpv/          mpv.conf, input.conf (remote keys during playback), scripts/vhs4all.lua ("Paused", event names, Up/Down)
 scripts/        dev-setup-debian.sh, run-kiosk.sh
-deploy/         vhs4all-kiosk.service (draft systemd unit: boot to cage on tty1)
+deploy/         vhs4all-kiosk.service (draft systemd unit: boot to cage on tty1),
+                polkit rule for Wi-Fi changes, needrestart rule (updates never restart the kiosk)
 tools/          make_sample_media.sh, make_thumbnails.py, import_chapters.py (run on the PC)
 tests/          pytest for library + resume rules
 ```
@@ -116,7 +122,7 @@ the end: cleared. Resumes 5 s early so the scene is recognisable.
 
 ## Not done yet (roadmap)
 CEC key input, idle behaviour (screensaver/slideshow), provisioning script + read-only root,
-Plymouth splash, Tailscale/firewall, admin page. See the architecture doc's dev plan.
+Plymouth splash, Tailscale/firewall. Settings Wi-Fi is untested on real NetworkManager hardware yet. See the architecture doc's dev plan.
 
 ## License
 MIT, see `LICENSE`.

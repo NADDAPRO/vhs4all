@@ -36,6 +36,10 @@ class Config:
     cable_switch_method: str = "active-source"  # or "set-stream-path"
     slideshow_seconds: int = 8
     slideshow_shuffle: bool = False
+    # Settings screen (for family/staff): reached by pressing this sequence on the Home screen
+    unlock_code: list[str] = field(default_factory=lambda: "up up down down left right left right".split())
+    wifi_backend: str = "auto"        # "auto" (NetworkManager if there is a Wi-Fi adapter, else mock), "nmcli", "mock"
+    wan_ip_url: str = "https://api.ipify.org"   # "" = don't look up the internet address
     source_path: Path | None = None
 
     @property
@@ -98,4 +102,11 @@ def load(path: str | os.PathLike | None = None) -> Config:
     show = data.get("slideshow", {})
     cfg.slideshow_seconds = int(show.get("seconds", cfg.slideshow_seconds))
     cfg.slideshow_shuffle = bool(show.get("shuffle", cfg.slideshow_shuffle))
+    st = data.get("settings", {})
+    code = st.get("unlock_code", cfg.unlock_code)
+    code = code.split() if isinstance(code, str) else [str(c) for c in code]
+    if len(code) >= 4 and all(c in ("up", "down", "left", "right", "ok") for c in code):
+        cfg.unlock_code = code
+    cfg.wifi_backend = st.get("wifi", cfg.wifi_backend)
+    cfg.wan_ip_url = st.get("wan_ip_url", cfg.wan_ip_url)
     return cfg
