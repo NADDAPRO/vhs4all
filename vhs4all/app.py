@@ -7,18 +7,23 @@ import json
 import logging
 import random
 import sys
+import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
+from . import __version__, diagnostics
 from . import config as config_mod
 from .chapters import chapter_at, fmt_time
 from .library import Movie, scan_movies, scan_photos
+from .media import Prefs, auto_root, describe, find_media_folders
 from .player import MpvPlayer, PlaybackResult
 from .resume import ResumeStore
 from .tv import make_tv
+from .wifi import make_wifi, valid_ssid
 
 log = logging.getLogger("vhs4all")
 QML_DIR = Path(__file__).resolve().parent / "qml"
@@ -33,6 +38,12 @@ class Backend(QObject):
     message = Signal(str)                    # friendly one-line notice for the UI
     _playbackDone = Signal(object)           # worker thread -> GUI thread
     _progress = Signal(object, object)
+    _bgDone = Signal(object, object)         # (callback, result): worker thread -> GUI thread
+    # Settings screen
+    diagnosticsChanged = Signal()
+    wifiChanged = Signal()
+    wifiResult = Signal(bool, str)
+    mediaChanged = Signal()
 
     def __init__(self, cfg: config_mod.Config):
         super().__init__()
@@ -48,6 +59,30 @@ class Backend(QObject):
         self._on_cable = False
         self._playbackDone.connect(self._finish_playback)
         self._progress.connect(self._save_progress)
+        self._bgDone.connect(lambda cb, result: cb(result))
+        self._started = time.time()
+        self._screen = "home"
+
+        # Settings screen state
+        self.wifi = make_wifi(cfg.wifi_backend)
+        self.prefs = Prefs(cfg.state_dir)
+        self.configured_root = cfg.media_root       # from config.toml or --media
+        self._diag: list[dict] = []
+        self._diag_summary = ("", "")
+        self._diag_busy = False
+        self._wifi_nets: list[dict] = []
+        self._wifi_status: dict = {}
+        self._wifi_busy = ""                         # "", "scan" or "connect"
+        self._media_choices: list[dict] = []
+        self._media_busy = False
+        self._resolve_media_root()
+        log.info("Wi-Fi: %s", self.wifi.name)
+
+        # Proof of life for SSH checks (python3 -m vhs4all.diagnostics): written from
+        # the UI thread, so it stops if the UI ever freezes.
+        self._heartbeat = QTimer(self, interval=30000, timeout=self._beat)
+        self._heartbeat.start()
+        self._beat()
 
         # Re-check the drive every few seconds while it is missing.
         self._drive_timer = QTimer(self, interval=5000, timeout=self._poll_drive)
@@ -109,6 +144,35 @@ class Backend(QObject):
 
     # --- actions --------------------------------------------------------
 
+    def _beat(self):
+        diagnostics.write_heartbeat({"screen": self._screen, "playing": self._playing is not None,
+                                     "media": str(self.cfg.media_root), "drive_ok": self._drive_ok})
+
+    @Slot(str)
+    def setScreen(self, name: str):
+        self._screen = name
+
+    def _bg(self, fn, done):
+        """Run fn() on a worker thread, then done(result) back on the UI thread."""
+        def work():
+            try:
+                result = fn()
+            except Exception as e:          # report, never crash the kiosk
+                log.exception("Background task failed")
+                result = e
+            self._bgDone.emit(done, result)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _resolve_media_root(self) -> None:
+        chosen = self.prefs.get("media_root")
+        if chosen:
+            root = Path(chosen)
+        else:
+            root = auto_root(self.configured_root, self.cfg.movies_subdir, self.cfg.photos_subdir)
+        if root != self.cfg.media_root:
+            log.info("Media folder: %s (%s)", root, "chosen in Settings" if chosen else "automatic")
+        self.cfg.media_root = root
+
     def _drive_present(self) -> bool:
         # The mount point can exist while the drive is unplugged, so look for
         # the Movies/Photos folders, not just the root.
@@ -116,6 +180,8 @@ class Backend(QObject):
 
     @Slot()
     def rescan(self):
+        if not self._drive_present():
+            self._resolve_media_root()      # automatic mode: the drive may have shown up somewhere else
         ok = self._drive_present()
         if ok != self._drive_ok:
             self._drive_ok = ok
@@ -130,7 +196,11 @@ class Backend(QObject):
         self.photosChanged.emit()
 
     def _poll_drive(self):
-        if self._playing is None and self._drive_present() != self._drive_ok:
+        if self._playing is not None:
+            return
+        if not self._drive_ok and not self.prefs.get("media_root"):
+            self._resolve_media_root()
+        if self._drive_present() != self._drive_ok:
             self.rescan()
 
     @Slot(int, result="QVariantMap")
@@ -234,6 +304,191 @@ class Backend(QObject):
         self._on_cable = False
         self.onCableChanged.emit()
         return True
+
+    # --- settings screen ------------------------------------------------------
+
+    @Property(str, constant=True)
+    def appVersion(self):
+        return __version__
+
+    @Property("QVariantList", constant=True)
+    def unlockCode(self):
+        return list(self.cfg.unlock_code)
+
+    @Property(bool, constant=True)
+    def wifiMock(self):
+        return self.wifi.is_mock
+
+    # Status page
+    @Property("QVariantList", notify=diagnosticsChanged)
+    def diagnostics(self):
+        return self._diag
+
+    @Property(str, notify=diagnosticsChanged)
+    def diagnosticsSummary(self):
+        return self._diag_summary[0]
+
+    @Property(str, notify=diagnosticsChanged)
+    def diagnosticsStatus(self):
+        return self._diag_summary[1]
+
+    @Property(bool, notify=diagnosticsChanged)
+    def diagnosticsBusy(self):
+        return self._diag_busy
+
+    def _tv_name(self) -> str:
+        return "Test mode (no TV control)" if self.tv.is_mock else f"HDMI-CEC ({self.cfg.cec_device})"
+
+    @Slot()
+    def refreshDiagnostics(self):
+        if self._diag_busy:
+            return
+        self._diag_busy = True
+        self.diagnosticsChanged.emit()
+        root = self.cfg.media_root
+        mode = "chosen in Settings" if self.prefs.get("media_root") else "automatic"
+        sub = (self.cfg.movies_subdir, self.cfg.photos_subdir)
+        self._bg(lambda: diagnostics.collect(self.cfg, self.wifi, describe(root, *sub), mode,
+                                             self._tv_name(), self._started),
+                 self._diagnostics_done)
+
+    def _diagnostics_done(self, facts):
+        self._diag_busy = False
+        if isinstance(facts, Exception):
+            self._diag = [{"section": "Problem", "label": "Status", "value": str(facts), "status": "bad"}]
+            self._diag_summary = ("Could not read the status", "bad")
+        else:
+            self._diag = [vars(f) for f in facts]
+            self._diag_summary = diagnostics.summary(facts)
+        self.diagnosticsChanged.emit()
+
+    # Wi-Fi page
+    @Property("QVariantList", notify=wifiChanged)
+    def wifiNetworks(self):
+        return self._wifi_nets
+
+    @Property("QVariantMap", notify=wifiChanged)
+    def wifiStatus(self):
+        return self._wifi_status
+
+    @Property(str, notify=wifiChanged)
+    def wifiBusy(self):
+        return self._wifi_busy
+
+    @Slot()
+    def wifiScan(self):
+        if self._wifi_busy:
+            return
+        self._wifi_busy = "scan"
+        self.wifiChanged.emit()
+        self._bg(lambda: (self.wifi.status(), self.wifi.scan()), self._wifi_scanned)
+
+    def _wifi_scanned(self, result):
+        self._wifi_busy = ""
+        if isinstance(result, Exception):
+            self._wifi_status = {"available": False, "connected": False, "ssid": "", "signal": 0,
+                                 "note": "Wi-Fi could not be read."}
+            self._wifi_nets = []
+        else:
+            st, nets = result
+            self._wifi_status = vars(st)
+            self._wifi_nets = [vars(n) for n in nets]
+        self.wifiChanged.emit()
+
+    @Slot(str, str, bool)
+    def wifiConnect(self, ssid: str, password: str, hidden: bool):
+        if self._wifi_busy:
+            return
+        if not valid_ssid(ssid):
+            self.wifiResult.emit(False, "That network name doesn't look right.")
+            return
+        self._wifi_busy = "connect"
+        self.wifiChanged.emit()
+        self._bg(lambda: self.wifi.connect(ssid, password, hidden), self._wifi_connected)
+
+    def _wifi_connected(self, result):
+        self._wifi_busy = ""
+        self.wifiChanged.emit()
+        if isinstance(result, Exception):
+            self.wifiResult.emit(False, "Could not connect (unexpected error).")
+        else:
+            self.wifiResult.emit(result.ok, result.message)
+        self.wifiScan()          # refresh the list and the "connected to" line
+
+    # Movie drive page
+    @Property("QVariantList", notify=mediaChanged)
+    def mediaChoices(self):
+        return self._media_choices
+
+    @Property(bool, notify=mediaChanged)
+    def mediaBusy(self):
+        return self._media_busy
+
+    @Property(str, notify=mediaChanged)
+    def mediaRoot(self):
+        return str(self.cfg.media_root)
+
+    @Property(bool, notify=mediaChanged)
+    def mediaAuto(self):
+        return not self.prefs.get("media_root")
+
+    @Slot()
+    def refreshMedia(self):
+        if self._media_busy:
+            return
+        self._media_busy = True
+        self.mediaChanged.emit()
+        sub = (self.cfg.movies_subdir, self.cfg.photos_subdir)
+        current, configured = self.cfg.media_root, self.configured_root
+
+        def work():
+            auto = auto_root(configured, *sub)
+            found = find_media_folders(configured, *sub)
+            if current not in found:
+                found.insert(0, current)
+            return auto, [describe(p, *sub) for p in found]
+        self._bg(work, self._media_done)
+
+    def _media_done(self, result):
+        self._media_busy = False
+        if isinstance(result, Exception):
+            self._media_choices = []
+        else:
+            auto, folders = result
+            chosen = self.prefs.get("media_root")
+            fmt = diagnostics.human_bytes
+            rows = [{"kind": "auto", "path": "", "title": "Automatic (recommended)",
+                     "detail": f"Finds the movie drive by itself. Right now: {auto}",
+                     "current": not chosen}]
+            for f in folders:
+                found = f.movies or f.photos
+                rows.append({"kind": "folder", "path": str(f.path), "title": str(f.path),
+                             "detail": (f"{f.movies} movies, {f.photos} photos" if found else "No Movies or Photos folder")
+                                       + (f"   ·   {fmt(f.free_bytes)} free of {fmt(f.total_bytes)}" if f.total_bytes else ""),
+                             "current": bool(chosen) and str(f.path) == chosen})
+            rows.append({"kind": "type", "path": "", "title": "Type a folder name…",
+                         "detail": "For a folder that isn't listed", "current": False})
+            self._media_choices = rows
+        self.mediaChanged.emit()
+
+    @Slot(str, result="QVariantMap")
+    def chooseMedia(self, path: str) -> dict:
+        """"" = automatic. Returns {ok, message} for the screen."""
+        path = path.strip()
+        if path:
+            p = Path(path).expanduser()
+            if not p.is_dir():
+                return {"ok": False, "message": f"There is no folder called {path}"}
+            self.prefs.set("media_root", str(p))
+        else:
+            self.prefs.set("media_root", None)
+        self._resolve_media_root()
+        self.rescan()
+        self.refreshMedia()
+        if self._drive_ok:
+            return {"ok": True, "message": f"Now using {self.cfg.media_root}\n"
+                                           f"{len(self._movies)} movies, {len(self._photos)} photos."}
+        return {"ok": False, "message": f"Now using {self.cfg.media_root}, but it has no Movies or Photos folder."}
 
     def shutdown(self):
         if self._playing:

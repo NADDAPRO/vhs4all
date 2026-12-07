@@ -18,7 +18,21 @@ Window {
     property int movieIndex: 0
     property string notice: ""
 
-    function go(name) { screen = name; keyCatcher.forceActiveFocus() }
+    function go(name) { screen = name; backend.setScreen(name); keyCatcher.forceActiveFocus() }
+
+    // Secret sequence (config [settings] unlock_code) on the Home screen, or on the
+    // "plug in the drive" screen, opens Settings. Must be pressed within 10 seconds.
+    property var recent: []
+    function checkUnlock(a) {
+        var now = Date.now()
+        var code = backend.unlockCode
+        recent.push({ a: a, t: now })
+        if (recent.length > code.length) recent.shift()
+        if (recent.length < code.length || now - recent[0].t > 10000) return false
+        for (var i = 0; i < code.length; i++) if (recent[i].a !== code[i]) return false
+        recent = []
+        return true
+    }
 
     // Every remote button arrives here as a key, and is turned into one of six
     // actions. The IR remote (Flirc / ir-keytable) and keyboard both look like keys.
@@ -47,7 +61,11 @@ Window {
             if (backend.playing) { backend.forwardKey(a); return }   // mpv has the screen
             if (backend.wake()) { win.go("home"); return }   // TV was on cable
             if (win.notice !== "") { win.notice = ""; return }
+            if (screen === "settings") { settings.handle(a, event.text); return }
             if (a === "") return
+            if ((screen === "home" || !backend.driveOk) && win.checkUnlock(a)) {
+                settings.open(); win.go("settings"); return
+            }
             if (screen === "home") home.handle(a)
             else if (screen === "movies") movies.handle(a)
             else if (screen === "tape") tape.handle(a)
@@ -99,9 +117,15 @@ Window {
 
     MessageScreen {
         anchors.fill: parent; theme: theme
-        visible: !backend.driveOk
+        visible: !backend.driveOk && screen !== "settings"
         big: "Please plug in the movie drive"
         small: "The movies will appear by themselves\na few seconds after it is plugged in."
+    }
+
+    Settings {
+        id: settings; anchors.fill: parent; theme: theme
+        visible: screen === "settings"
+        onClosed: win.go("home")
     }
 
     // While mpv starts, cover the menu so nothing flickers.
@@ -133,7 +157,7 @@ Window {
                 win.raise(); win.requestActivate(); keyCatcher.forceActiveFocus()
             }
         }
-        function onDriveOkChanged() { if (!backend.driveOk) win.go("home") }
+        function onDriveOkChanged() { if (!backend.driveOk && screen !== "settings") win.go("home") }
     }
 
     Component.onCompleted: keyCatcher.forceActiveFocus()

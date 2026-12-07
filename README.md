@@ -7,8 +7,33 @@ Back** on a simple remote. It boots straight into a few giant tiles, survives po
 
 ![Home screen](docs/screens/home.png)
 
-Status: early. The menu, playback with resume, and slideshow work on Debian 13 (x86 VM).
+Status: early (v0.2.0). Working on Debian 13 (x86 VM): the menu, playback with resume, events
+(chapters) inside tapes, the photo slideshow, and a **hidden Settings screen** (below).
 Raspberry Pi 5 bring-up, HDMI-CEC input switching and a scripted OS build come next.
+
+## Hidden Settings screen (for family/staff)
+
+> **It's there, it's just hidden.** On the **Home** screen (or the "Please plug in the movie drive"
+> screen) press **▲ ▲ ▼ ▼ ◀ ▶ ◀ ▶** within 10 seconds.
+
+- **Status** (read-only): version, OS, uptime, clock sync, Wi-Fi + signal, local and internet IP,
+  internet yes/no, Tailscale, movie folder (counts, free space), screen heartbeat, Pi power/heat,
+  memory, disk. A coloured bar on top sums it up.
+- **Wi-Fi**: pick a network, type the password on an on-screen keyboard (also for a changed
+  password or a hidden network). NetworkManager on the Pi; pretend networks in the VM.
+- **Movie drive**: *Automatic* (configured folder, else the first USB drive with Movies/Photos)
+  or a folder you pick or type; remembered in `state/settings.json`.
+- Remote only (arrows, OK, Back). Back steps out; Settings closes itself after 5 minutes idle.
+- Change the sequence with `[settings] unlock_code` in `config.toml` (4+ of up/down/left/right/ok).
+- **Not on the TV, SSH only:** package updates, logs, restarts. `python3 -m vhs4all.diagnostics`
+  prints the Status page over SSH, including whether the screen is still answering and whether
+  a movie is playing. Updates must never restart the kiosk on their own.
+
+Details, screenshots and the Pi notes: [docs/SETTINGS.md](docs/SETTINGS.md).
+
+| | |
+|---|---|
+| ![Settings: Status](docs/screens/settings-status.png) | ![Settings: Wi-Fi](docs/screens/settings-wifi.png) |
 
 ## Run it (dev VM)
 
@@ -30,6 +55,7 @@ Keys stand in for the remote: **arrows**, **Enter** = OK, **Esc / Backspace** = 
 | Playing (mpv) | previous / next event | 30 s back / forward | pause / play (shows the event name) | stop, save place, back to list |
 | Photos | – | previous / next | pause | home |
 | "Watching TV" | any button: switch the TV back to the Pi, go home | | | |
+| Settings (hidden) | ▲ ▲ ▼ ▼ ◀ ▶ ◀ ▶ on Home opens it: Status, Wi-Fi, Movie drive. See [docs/SETTINGS.md](docs/SETTINGS.md) | | | |
 
 ## How it fits together
 
@@ -37,16 +63,21 @@ Keys stand in for the remote: **arrows**, **Enter** = OK, **Esc / Backspace** = 
 vhs4all/
   app.py        Qt/QML front end + Backend object (the only Qt-aware Python)
   qml/          Main (key routing) · Home · MovieList · TapeScreen · Slideshow · MessageScreen · Theme
+                Settings · SettingsList · OnScreenKeyboard (hidden settings for family/staff)
   library.py    finds movies/photos, titles from "YYYY - Title" names or Movies/library.json
   chapters.py   events inside a tape (same-name .txt, OGM format), dates, time parsing
   resume.py     resume points, atomic JSON writes (power-cut safe)
   player.py     runs mpv as a child process, polls position over mpv's IPC socket
   tv.py         TvControl: MockTv (VM) / CecTv (Pi, cec-ctl; untested on the Samsung)
+  wifi.py       Wi-Fi list/join: NmcliWifi (NetworkManager) / MockWifi (VM)
+  media.py      finds the movie drive (automatic or picked in Settings), settings.json
+  diagnostics.py  Status page facts + heartbeat; also `python3 -m vhs4all.diagnostics` over SSH
 config/
   config.example.toml
   mpv/          mpv.conf, input.conf (remote keys during playback), scripts/vhs4all.lua ("Paused", event names, Up/Down)
 scripts/        dev-setup-debian.sh, run-kiosk.sh
-deploy/         vhs4all-kiosk.service (draft systemd unit: boot to cage on tty1)
+deploy/         vhs4all-kiosk.service (draft systemd unit: boot to cage on tty1),
+                polkit rule for Wi-Fi changes, needrestart rule (updates never restart the kiosk)
 tools/          make_sample_media.sh, make_thumbnails.py, import_chapters.py (run on the PC)
 tests/          pytest for library + resume rules
 ```
@@ -116,7 +147,7 @@ the end: cleared. Resumes 5 s early so the scene is recognisable.
 
 ## Not done yet (roadmap)
 CEC key input, idle behaviour (screensaver/slideshow), provisioning script + read-only root,
-Plymouth splash, Tailscale/firewall, admin page. See the architecture doc's dev plan.
+Plymouth splash, Tailscale/firewall. Settings Wi-Fi is untested on real NetworkManager hardware yet. See the architecture doc's dev plan.
 
 ## License
 MIT, see `LICENSE`.
