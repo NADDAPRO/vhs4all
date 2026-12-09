@@ -49,6 +49,7 @@ class Backend(QObject):
     mediaChanged = Signal()
     tvChanged = Signal()
     statusChanged = Signal()
+    slidesChanged = Signal()
 
     def __init__(self, cfg: config_mod.Config):
         super().__init__()
@@ -158,9 +159,19 @@ class Backend(QObject):
     def mockTv(self):
         return self.tv.is_mock
 
-    @Property(int, constant=True)
+    @Property(int, notify=slidesChanged)
     def slideSeconds(self):
+        """Seconds per photo: Settings > Slideshow beats config.toml."""
+        chosen = self.prefs.get("slide_seconds")
+        if isinstance(chosen, int) and 2 <= chosen <= 300:
+            return chosen
         return max(2, self.cfg.slideshow_seconds)
+
+    @Slot(int)
+    def setSlideSeconds(self, seconds: int):
+        if 2 <= seconds <= 300:
+            self.prefs.set("slide_seconds", seconds)
+            self.slidesChanged.emit()
 
     # --- actions --------------------------------------------------------
 

@@ -57,6 +57,9 @@ plugged into the same jack keeps working. Saved in `state/settings.json`; overri
 `[tv] cable_physical_address`. A TV may ignore the switch to a box that doesn't speak CEC:
 test on site.
 
+**Slideshow**: how long each photo shows, 5 to 60 seconds in steps of 5. Saved in
+`state/settings.json`; overrides `[slideshow] seconds`.
+
 **Restart**: *Restart Home Movies* (the app quits and the kiosk service starts it again in a
 few seconds) or *Restart the whole Pi* (`systemctl reboot`; logind allows it for the user on the
 TV, so no extra permission). Both ask "OK to restart, BACK to cancel" first. In the dev VM the

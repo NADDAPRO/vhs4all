@@ -25,6 +25,7 @@ Raspberry Pi 5 bring-up, HDMI-CEC input switching and a scripted OS build come n
   or a folder you pick or type; remembered in `state/settings.json`.
 - Remote only (arrows, OK, Back). Back steps out; Settings closes itself after 5 minutes idle.
 - Change the sequence with `[settings] unlock_code` in `config.toml` (4+ of up/down/left/right/ok).
+- **Slideshow**: seconds per photo, 5 to 60 in steps of 5.
 - **Back to TV**: pick the HDMI input "Back to TV" switches to (scan for device names on demand).
 - **Restart**: restart Home Movies, or the whole Pi (asks to confirm first).
 - **Not on the TV, SSH only:** package updates, logs, restarts. `python3 -m vhs4all.diagnostics`
@@ -54,7 +55,7 @@ Keys stand in for the remote: **arrows**, **Enter** = OK, **Esc / Backspace** = 
 | Home (3 tiles) | – | move | open | first tile |
 | Home Movies list | move | – | open the tape (plays at once if it has no events and no resume point) | home |
 | Tape | move | – | play from *Keep watching*, *Start from the beginning*, or any event | back to the list |
-| Playing (mpv) | previous / next event | 30 s back / forward | pause / play (shows the event name) | stop, save place, back to list |
+| Playing (mpv) | previous / next event | 10 s back / 30 s forward | pause / play (shows the event name) | stop, save place, back to list |
 | Photos | – | previous / next | pause | home |
 | "Watching TV" | any button: switch the TV back to the Pi, go home | | | |
 | Settings (hidden) | ▲ ▲ ▼ ▼ ◀ ▶ ◀ ▶ on Home opens it: Status, Wi-Fi, Movie drive. See [docs/SETTINGS.md](docs/SETTINGS.md) | | | |

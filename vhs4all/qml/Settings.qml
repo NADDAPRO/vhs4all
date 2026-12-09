@@ -27,6 +27,7 @@ Rectangle {
         { key: "wifi",   title: "Wi-Fi", icon: "📶" },
         { key: "drive",  title: "Movie drive", icon: "💾" },
         { key: "tv",     title: "Back to TV", icon: "📺" },
+        { key: "slides", title: "Slideshow", icon: "🖼" },
         { key: "restart", title: "Restart", icon: "🔄" },
         { key: "leave",  title: "Leave settings", icon: "🏠" }
     ]
@@ -49,6 +50,7 @@ Rectangle {
         else if (page === "wifi") wifiList.first()
         else if (page === "drive") driveList.first()
         else if (page === "tv") tvList.first()
+        else if (page === "slides") slidesList.pick(backend.slideSeconds)
         else if (page === "restart") restartList.first()
     }
 
@@ -114,6 +116,15 @@ Rectangle {
         overlay = "confirm"
     }
 
+    // --- Slideshow -------------------------------------------------------------------
+    readonly property var slideRows: {
+        var rows = []
+        for (var s = 5; s <= 60; s += 5)
+            rows.push({ seconds: s, title: s + " seconds", detail: "",
+                        mark: s === backend.slideSeconds ? "✓" : "" })
+        return rows
+    }
+
     // --- Back to TV ------------------------------------------------------------------
     function tvOk() {
         var r = backend.tvPorts[tvList.currentIndex]
@@ -152,7 +163,8 @@ Rectangle {
         }
         if (a === "back" || a === "left") { inPage = false; return }
         var list = page === "status" ? statusList : (page === "wifi" ? wifiList
-                 : (page === "drive" ? driveList : (page === "tv" ? tvList : restartList)))
+                 : (page === "drive" ? driveList : (page === "tv" ? tvList
+                 : (page === "slides" ? slidesList : restartList))))
         if (a === "up") list.move(-1)
         else if (a === "down") list.move(1)
         else if (a === "ok") {
@@ -160,6 +172,10 @@ Rectangle {
             else if (page === "wifi") wifiOk()
             else if (page === "drive") driveOk()
             else if (page === "tv") tvOk()
+            else if (page === "slides") {
+                backend.setSlideSeconds(slideRows[slidesList.currentIndex].seconds)
+                showResult(true, "Each photo now shows for " + backend.slideSeconds + " seconds.")
+            }
             else if (page === "restart") restartOk()
         }
     }
@@ -343,6 +359,29 @@ Rectangle {
                     return { title: r.title, detail: r.detail, mark: r.current ? "✓" : "",
                              right: r.own ? "this box" : "" }
                 })
+            }
+        }
+
+        // Slideshow ----------------------------------------------------------------------
+        Item {
+            anchors.fill: parent; anchors.margins: 30 * theme.u
+            visible: root.page === "slides"
+            Text {
+                id: slidesNow
+                width: parent.width; wrapMode: Text.WordWrap
+                text: "Each photo shows for  " + backend.slideSeconds + " seconds"
+                color: theme.text; font.pixelSize: 44 * theme.u; font.bold: true; font.family: theme.font
+            }
+            SettingsList {
+                id: slidesList; theme: root.theme
+                anchors { top: slidesNow.bottom; bottom: parent.bottom; left: parent.left; right: parent.right
+                          topMargin: 24 * theme.u }
+                active: root.inPage && root.page === "slides"
+                model: root.slideRows
+                function pick(sec) {
+                    var i = Math.round(sec / 5) - 1
+                    first(); move(Math.max(0, Math.min(root.slideRows.length - 1, i)))
+                }
             }
         }
 
