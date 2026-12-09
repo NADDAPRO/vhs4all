@@ -18,7 +18,7 @@ if [ "${VHS4ALL_SCREEN_VIEW:-1}" = 1 ] && command -v wayvnc >/dev/null && comman
   (
     while :; do
       ip="$(tailscale ip -4 2>/dev/null | head -n 1)"
-      [ -n "$ip" ] && wayvnc --disable-input --max-fps=10 --name="Home Movies" "$ip" 5900
+      [ -n "$ip" ] && wayvnc --disable-input --max-fps=10 --name="Home Movies" "$ip"   # port 5900
       sleep 15
     done
   ) &
