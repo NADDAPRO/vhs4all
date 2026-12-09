@@ -41,6 +41,7 @@ PKGS=(
   python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtqml python3-pyside6.qtquick
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript
   qt6-wayland
+  pipewire wireplumber
   fonts-dejavu-core
 )
 missing=()
@@ -137,6 +138,21 @@ for rc in /sys/class/rc/rc*; do
   ir-keytable -s "$(basename "$rc")" -c -w /etc/rc_keymaps/vhs4all-cec.toml >/dev/null
   echo "loaded on $(basename "$rc")"
 done
+
+# --- Sound: PipeWire for the kiosk user only ----------------------------------------
+# mpv plays through PipeWire, which keeps the HDMI output fed with silence between
+# sounds (see deploy/wireplumber/). It runs only in the kiosk user's session: if the
+# admin's SSH login also started one, it could grab the HDMI sound card first.
+step "Sound (PipeWire)"
+install -D -m 644 "$REPO/deploy/wireplumber/51-vhs4all-hdmi-always-on.conf"   /etc/wireplumber/wireplumber.conf.d/51-vhs4all-hdmi-always-on.conf
+systemctl --global disable pipewire.socket pipewire.service filter-chain.service >/dev/null 2>&1 || true
+KHOME="$(getent passwd "$KIOSK_USER" | cut -d: -f6)"
+for unit in sockets.target.wants/pipewire.socket default.target.wants/pipewire.service             default.target.wants/wireplumber.service; do
+  install -d -o "$KIOSK_USER" -g "$KIOSK_USER" "$KHOME/.config" "$KHOME/.config/systemd"     "$KHOME/.config/systemd/user" "$KHOME/.config/systemd/user/$(dirname "$unit")"
+  ln -sfn "/usr/lib/systemd/user/$(basename "$unit")" "$KHOME/.config/systemd/user/$unit"
+done
+chown -h "$KIOSK_USER:$KIOSK_USER" "$KHOME"/.config/systemd/user/*/*
+echo "PipeWire enabled for $KIOSK_USER only"
 
 # --- After apt upgrades: never restart the kiosk mid-movie ------------------------
 if [ -f "$REPO/deploy/needrestart-vhs4all.conf" ]; then
