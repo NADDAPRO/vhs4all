@@ -43,6 +43,7 @@ PKGS=(
   qt6-wayland
   pipewire wireplumber
   fonts-dejavu-core fonts-noto-color-emoji   # the menu's icons are emoji
+  wayvnc                                     # view-only screen viewing over Tailscale (kiosk-session.sh)
 )
 missing=()
 for p in "${PKGS[@]}"; do
