@@ -222,6 +222,25 @@ class NmcliWifi(Wifi):
             self._run(["--wait", "45", "connection", "up", "uuid", uuid], timeout=60)
         return r
 
+    def _make_permanent(self, uuid: str, password: str) -> None:
+        """Make the joined network work after a reboot, for the whole machine.
+
+        A profile created by a non-root user (the app runs as the kiosk user) is
+        saved by NetworkManager as that user's private profile, with the password
+        kept by "an agent" (the nmcli that asked) instead of in the profile. After
+        a reboot no agent is running, so the box comes up with no Wi-Fi. So: no
+        user restriction, password stored in the profile, connect automatically."""
+        args = ["connection", "modify", "uuid", uuid,
+                "connection.permissions", "",
+                "connection.autoconnect", "yes"]
+        if password:
+            args += ["802-11-wireless-security.psk-flags", "0",
+                     "802-11-wireless-security.psk", password]
+        m = self._run(args, timeout=15)
+        if m is None or m.returncode != 0:
+            log.warning("Could not save Wi-Fi profile for after a reboot: %s",
+                        m.stderr.strip() if m else "timeout")
+
     def _delete(self, uuids) -> None:
         for u in uuids:
             r = self._run(["connection", "delete", "uuid", u], timeout=15)
@@ -251,6 +270,7 @@ class NmcliWifi(Wifi):
         if r is not None and r.returncode == 0:
             keep = self.active_profile()
             if keep:
+                self._make_permanent(keep, password)
                 self._delete(u for u in self.wifi_profiles() if u != keep)
             log.info("Joined Wi-Fi %r; it is now the only saved network", ssid)
             return ConnectResult(True, f"Connected to {ssid}.")

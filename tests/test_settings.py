@@ -101,6 +101,7 @@ class _FakeNmcli:
         self.km = {u: ("" if u in imager else "wpa-psk") for u in saved}
         self.active = active
         self.good = good_password
+        self.permanent = set()      # system-wide profile with the password stored in it
 
     def run(self, args, timeout=0):
         from subprocess import CompletedProcess
@@ -119,7 +120,11 @@ class _FakeNmcli:
             return ok()
         if args[:2] == ["connection", "modify"]:
             u = args[3]
-            self.km[u], self.psk[u] = args[5], args[7]
+            props = dict(zip(args[4::2], args[5::2]))
+            self.km[u] = props.get("802-11-wireless-security.key-mgmt", self.km[u])
+            self.psk[u] = props.get("802-11-wireless-security.psk", self.psk[u])
+            if props.get("connection.permissions") == "" and props.get("802-11-wireless-security.psk-flags") == "0":
+                self.permanent.add(u)
             return ok()
         if "up" in args:
             u = args[-1]
@@ -171,3 +176,14 @@ def test_wrong_new_password_keeps_the_old_one():
     fake = _FakeNmcli({"u-home": "Home"}, active="u-home", imager={"u-home"})
     assert not _nm(fake).connect("Home", "wrong").ok
     assert fake.psk["u-home"] == "right" and fake.saved == {"u-home": "Home"}
+
+
+def test_joined_network_survives_a_reboot():
+    # Created by the kiosk user, NetworkManager would keep it private with the
+    # password held by nmcli only: after a reboot there'd be no Wi-Fi.
+    fake = _FakeNmcli({"u-home": "Home"}, active="u-home")
+    assert _nm(fake).connect("Facility", "right").ok
+    assert fake.permanent == {"new-Facility"} and fake.psk["new-Facility"] == "right"
+    fake = _FakeNmcli({"u-home": "Home"}, active="u-home", imager={"u-home"})
+    assert _nm(fake).connect("Home", "right").ok
+    assert fake.permanent == {"u-home"}
