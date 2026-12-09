@@ -36,7 +36,7 @@ step() { printf '\n>> %s\n' "$*"; }
 # --- 1. Packages ----------------------------------------------------------------
 step "Packages"
 PKGS=(
-  mpv cage wlr-randr v4l-utils ffmpeg rsync git
+  mpv cage wlr-randr v4l-utils ir-keytable ffmpeg rsync git
   python3
   python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtqml python3-pyside6.qtquick
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript
@@ -122,7 +122,23 @@ else
   echo "already set"
 fi
 
-# --- 6. Boot straight into the kiosk ----------------------------------------------
+# --- 6. TV remote over HDMI-CEC ----------------------------------------------------
+# The kernel already turns the TV remote's CEC buttons into key presses; this keymap
+# makes OK and Back arrive as Enter and Esc. The rc_maps.cfg line (first match wins)
+# makes udev load it whenever a CEC adapter appears, i.e. at every boot.
+step "TV remote (CEC keys)"
+install -D -m 644 "$REPO/deploy/rc_keymaps/vhs4all-cec.toml" /etc/rc_keymaps/vhs4all-cec.toml
+RCLINE="cec	*	/etc/rc_keymaps/vhs4all-cec.toml"
+if ! grep -qF "$RCLINE" /etc/rc_maps.cfg; then
+  sed -i "1i # VHS4all: TV remote over HDMI-CEC (deploy/provision.sh)\n$RCLINE" /etc/rc_maps.cfg
+fi
+for rc in /sys/class/rc/rc*; do
+  [ "$(sed -n 's/^DRV_NAME=//p' "$rc/uevent")" = cec ] || continue
+  ir-keytable -s "$(basename "$rc")" -c -w /etc/rc_keymaps/vhs4all-cec.toml >/dev/null
+  echo "loaded on $(basename "$rc")"
+done
+
+# --- 7. Boot straight into the kiosk ----------------------------------------------
 step "Kiosk service"
 install -m 644 "$REPO/deploy/$SERVICE" "/etc/systemd/system/$SERVICE"
 systemctl daemon-reload
