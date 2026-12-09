@@ -96,6 +96,7 @@ class Backend(QObject):
         self._beat()
 
         # Re-check the drive every few seconds while it is missing.
+        self._last_mount = self._mount_id()
         self._drive_timer = QTimer(self, interval=5000, timeout=self._poll_drive)
         self.rescan()
         self._drive_timer.start()
@@ -259,8 +260,18 @@ class Backend(QObject):
             return
         if not self._drive_ok and not self.prefs.get("media_root"):
             self._resolve_media_root()
-        if self._drive_present() != self._drive_ok:
+        mount = self._mount_id()
+        if self._drive_present() != self._drive_ok or mount != self._last_mount:
+            # Also when a different drive was mounted over the same folder (USB drive
+            # plugged in over the sample folder, or swapped for another drive).
+            self._last_mount = mount
             self.rescan()
+
+    def _mount_id(self):
+        try:
+            return self.cfg.media_root.stat().st_dev
+        except OSError:
+            return None
 
     @Slot(int, result="QVariantMap")
     def tape(self, index: int):
