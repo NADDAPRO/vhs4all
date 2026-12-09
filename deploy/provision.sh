@@ -44,6 +44,7 @@ PKGS=(
   pipewire wireplumber
   fonts-dejavu-core fonts-noto-color-emoji   # the menu's icons are emoji
   wayvnc                                     # remote screen over Tailscale (kiosk-session.sh)
+  exfatprogs ntfs-3g                         # movie drives formatted exFAT or NTFS
 )
 missing=()
 for p in "${PKGS[@]}"; do
@@ -188,6 +189,17 @@ if [ -f "$REPO/deploy/50-vhs4all-networkmanager.rules" ]; then
     /etc/polkit-1/rules.d/50-vhs4all-networkmanager.rules
   echo "installed polkit rule"
 fi
+
+# --- Movie drive: plug in a USB drive and it appears ------------------------------------
+# udev mounts the first USB drive read-only at $MEDIA_DIR (the app's media folder); pulling
+# it out unmounts it. Whatever is in $MEDIA_DIR on the SD card (e.g. --sample-media) is
+# simply hidden while a drive is in.
+step "Movie drive (USB, read-only)"
+install -D -m 755 "$REPO/deploy/usb/vhs4all-usb-mount.sh" /usr/local/lib/vhs4all/vhs4all-usb-mount.sh
+install -D -m 644 "$REPO/deploy/usb/90-vhs4all-usb.rules" /etc/udev/rules.d/90-vhs4all-usb.rules
+udevadm control --reload
+udevadm trigger --action=add --subsystem-match=block   # a drive already plugged in
+echo "USB drives mount read-only at $MEDIA_DIR"
 
 # --- Outside access: Tailscale ---------------------------------------------------------
 # Lets the family reach the player from home (SSH, and later screen viewing) without
