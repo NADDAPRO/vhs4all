@@ -23,4 +23,4 @@ def test_rows_read_out_loud():
 
 def test_remote_help_only_once_tailscale_exists():
     rows = status_rows({"wifi": None, "internet": None, "drive": None, "remote": True})
-    assert rows[-1]["label"] == "Remote help" and rows[0]["text"] == "…"
+    assert rows[-1]["label"] == "Outside access" and rows[0]["text"] == "…"

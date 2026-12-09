@@ -166,7 +166,7 @@ def drive_check(folders, rng=random) -> str:
 
 def status_rows(st: dict) -> list[dict]:
     """The Home screen strip, in words that can be read out over the phone.
-    state: "ok", "bad" or "" (not checked yet). "Remote help" only once
+    state: "ok", "bad" or "" (not checked yet). "Outside access" only once
     Tailscale is installed."""
     def row(label, ok, good, bad):
         if ok is None:
@@ -179,7 +179,7 @@ def status_rows(st: dict) -> list[dict]:
              "text": {None: "…", "ok": "OK", "missing": "Not found", "error": "Read error",
                       "stuck": "Not responding"}.get(drive, "?")}]
     if st.get("remote") is not None:
-        rows.append(row("Remote help", st.get("remote"), "OK", "Off"))
+        rows.append(row("Outside access", st.get("remote"), "OK", "Off"))
     return rows
 
 
@@ -357,7 +357,7 @@ def collect(cfg=None, wifi=None, media=None, media_mode: str = "", tv_name: str 
     if net and url:
         add("Network", "Internet address", wan_ip(url) or "Unknown")
     ts, ts_status = tailscale()
-    add("Network", "Remote help", ts, ts_status)
+    add("Network", "Outside access", ts, ts_status)
 
     # Movie drive
     if media is not None:
