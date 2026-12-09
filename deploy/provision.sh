@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Turn a fresh Raspberry Pi OS Lite (64-bit, trixie) install into a VHS4all player.
+#
+#   git clone https://github.com/NADDAPRO/vhs4all.git && cd vhs4all
+#   sudo deploy/provision.sh                 # build / update the player
+#   sudo deploy/provision.sh --sample-media  # also make a fake movie drive to test with
+#
+# Safe to re-run: every step checks before it changes anything, so running it again
+# after a `git pull` just updates the app and restarts the kiosk.
+# Every change made to the OS for the player lives in this file, so a new Pi
+# built from a fresh SD card ends up identical.
+set -euo pipefail
+
+KIOSK_USER=vhs                       # runs the app; no password, no shell
+APP_DIR=/opt/vhs4all                 # installed copy of the app
+CONF_DIR=/etc/vhs4all
+STATE_DIR=/var/lib/vhs4all           # resume points (the only thing the app writes)
+MEDIA_DIR=/media/vhs4all             # the movie drive is mounted here
+SERVICE=vhs4all-kiosk.service
+
+SAMPLE_MEDIA=0
+for arg in "$@"; do
+  case "$arg" in
+    --sample-media) SAMPLE_MEDIA=1 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    *) echo "Unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+[ "$(id -u)" -eq 0 ] || { echo "Run with sudo: sudo $0 $*" >&2; exit 1; }
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$REPO/vhs4all/app.py" ] || { echo "Run from a VHS4all checkout" >&2; exit 1; }
+
+step() { printf '\n>> %s\n' "$*"; }
+
+# --- 1. Packages ----------------------------------------------------------------
+step "Packages"
+PKGS=(
+  mpv cage wlr-randr v4l-utils ffmpeg rsync git
+  python3
+  python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtqml python3-pyside6.qtquick
+  qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript
+  qt6-wayland
+  fonts-dejavu-core
+)
+missing=()
+for p in "${PKGS[@]}"; do
+  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y --no-install-recommends "${missing[@]}"
+else
+  echo "all installed"
+fi
+
+# --- 2. Kiosk user ----------------------------------------------------------------
+step "Kiosk user '$KIOSK_USER'"
+if ! id "$KIOSK_USER" >/dev/null 2>&1; then
+  useradd --system --create-home --home-dir "/home/$KIOSK_USER" \
+          --shell /usr/sbin/nologin --comment "VHS4all kiosk" "$KIOSK_USER"
+fi
+passwd -l "$KIOSK_USER" >/dev/null           # nobody can log in as it
+# video/render: GPU and HDMI-CEC, input: remote/keyboard, audio: HDMI sound
+usermod -aG video,render,input,audio "$KIOSK_USER"
+id "$KIOSK_USER"
+
+# --- 3. App files -----------------------------------------------------------------
+step "App -> $APP_DIR"
+install -d -m 755 "$APP_DIR"
+rsync -a --delete --exclude '__pycache__' "$REPO/vhs4all/" "$APP_DIR/vhs4all/"
+rsync -a --delete "$REPO/config/" "$APP_DIR/config/"
+install -m 755 "$REPO/deploy/kiosk-session.sh" "$APP_DIR/kiosk-session.sh"
+chown -R root:root "$APP_DIR"
+chmod -R u=rwX,go=rX "$APP_DIR"
+git -c safe.directory="$REPO" -C "$REPO" rev-parse --short HEAD > "$APP_DIR/VERSION" 2>/dev/null || echo unknown > "$APP_DIR/VERSION"
+echo "version $(cat "$APP_DIR/VERSION")"
+
+# --- 4. Config and folders --------------------------------------------------------
+step "Config and folders"
+install -d -m 755 "$CONF_DIR" "$MEDIA_DIR"
+install -d -m 750 -o "$KIOSK_USER" -g "$KIOSK_USER" "$STATE_DIR"
+if [ ! -f "$CONF_DIR/config.toml" ]; then
+  # Start from the example and switch the dev values to the Pi ones.
+  sed -e "s|^root = .*|root = \"$MEDIA_DIR\"|" \
+      -e "s|^dir = .*|dir = \"$STATE_DIR/state\"|" \
+      -e 's|^backend = .*|backend = "cec"|' \
+      "$REPO/config/config.example.toml" > "$CONF_DIR/config.toml"
+  echo "wrote $CONF_DIR/config.toml"
+else
+  echo "keeping existing $CONF_DIR/config.toml"
+fi
+chmod 644 "$CONF_DIR/config.toml"
+
+if [ "$SAMPLE_MEDIA" -eq 1 ]; then
+  step "Sample media in $MEDIA_DIR (first run takes a few minutes)"
+  "$REPO/tools/make_sample_media.sh" "$MEDIA_DIR" 60
+  chmod -R a+rX "$MEDIA_DIR"
+fi
+
+# --- 5. HDMI output ---------------------------------------------------------------
+# Force HDMI-1 on instead of following hotplug (the 1080p60 mode is set again by
+# kiosk-session.sh, because cage ignores the kernel mode and picks the TV's favourite):
+#  - When the TV switches inputs, goes to standby or re-handshakes (CEC does this at
+#    start-up), HDMI briefly reads "disconnected". The compositor then has no screen
+#    and the app dies. Forcing the connector on ('D') keeps the screen there.
+#  - A 4K TV would otherwise get 4K at 30 Hz; the tapes are 1080p or less, and
+#    1080p60 is lighter on the GPU and smoother for the menu.
+# Needs a reboot to take effect (the script says so when it changes it).
+step "HDMI output"
+CMDLINE=/boot/firmware/cmdline.txt
+HDMI_ARG="video=HDMI-A-1:1920x1080M@60D"
+REBOOT_NEEDED=0
+if ! grep -qw -- "$HDMI_ARG" "$CMDLINE"; then
+  [ -f "$CMDLINE.orig" ] || cp "$CMDLINE" "$CMDLINE.orig"
+  # cmdline.txt must stay one line: drop any older video=HDMI-A-1 setting, append ours.
+  sed -i -e 's/ *video=HDMI-A-1:[^ ]*//g' -e "s|\$| $HDMI_ARG|" "$CMDLINE"
+  REBOOT_NEEDED=1
+  echo "set $HDMI_ARG (reboot needed)"
+else
+  echo "already set"
+fi
+
+# --- 6. Boot straight into the kiosk ----------------------------------------------
+step "Kiosk service"
+install -m 644 "$REPO/deploy/$SERVICE" "/etc/systemd/system/$SERVICE"
+systemctl daemon-reload
+systemctl enable "$SERVICE"
+systemctl set-default graphical.target
+systemctl restart "$SERVICE"
+# Restart=always hides a crash loop from is-active, so watch the restart counter too.
+sleep 8
+restarts="$(systemctl show "$SERVICE" -p NRestarts --value)"
+if systemctl is-active --quiet "$SERVICE" && [ "$restarts" = 0 ]; then
+  echo "kiosk running"
+else
+  echo "!! kiosk not running cleanly (restarts: $restarts); last log lines:" >&2
+  journalctl -u "$SERVICE" -n 30 --no-pager >&2
+  [ "$REBOOT_NEEDED" -eq 1 ] && echo "!! (HDMI setting changed: reboot and check again)" >&2
+  exit 1
+fi
+
+step "Done. Version $(cat "$APP_DIR/VERSION"). Logs: journalctl -u $SERVICE -f"
+[ "$REBOOT_NEEDED" -eq 0 ] || echo ">> Reboot to apply the HDMI setting: sudo reboot"
