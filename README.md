@@ -112,7 +112,8 @@ Photos/  (any subfolders; jpg/png/webp; EXIF rotation respected)
 ## Events (chapters) inside a tape
 
 Long compilation tapes can list their events. **Put a .txt with the same name as the movie next to
-it** (flat folder, nothing else to set up):
+it** (flat folder, nothing else to set up). `Tape03.txt`, `Tape03Chapters.txt`, `Tape03 Chapters.txt`,
+`Tape03_chapters.txt` and `Tape03.chapters.txt` all work, any capitalization:
 
 ```
 Movies/

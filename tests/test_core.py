@@ -147,3 +147,14 @@ def test_movies_and_home_movies_are_both_shown(tmp_path):
     movies = scan_movie_folders(cfg.movies_dirs)
     assert [m.key for m in movies] == ["1985 - Wedding.mkv", "1990 - Beach.mkv", "Home Movies/1990 - Beach.mkv"]
     assert describe(tmp_path).movies == 3
+
+
+def test_chapter_file_names_people_actually_use(tmp_path):
+    from vhs4all.chapters import load_sidecar
+    v = tmp_path / "Tape02.mp4"
+    v.write_bytes(b"x")
+    (tmp_path / "Tape02Chapters.txt").write_bytes(
+        b"CHAPTER01=00:00:00.000\r\nCHAPTER01NAME=May 22, 1998 Bath time\r\n"
+        b"CHAPTER02=00:01:23.000\r\nCHAPTER02NAME=May 21, 1998 Circus\r\n")
+    ch = load_sidecar(v)
+    assert [c.start for c in ch] == [0, 83] and ch[1].title == "Circus"
