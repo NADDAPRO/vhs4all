@@ -47,19 +47,61 @@ class Config:
         return _find_subdir(self.media_root, self.movies_subdir)
 
     @property
+    def movies_dirs(self) -> list[Path]:
+        """Both "Movies" and "Home Movies" if a drive has both: their movies are
+        shown together, so nothing on the drive is silently left out."""
+        return find_folders(self.media_root, self.movies_subdir) or [self.movies_dir]
+
+    @property
     def photos_dir(self) -> Path:
         return _find_subdir(self.media_root, self.photos_subdir)
 
 
+# Other names accepted for a folder. "Home Movies" is what the Home screen calls them,
+# so a drive labelled that way works too.
+FOLDER_ALIASES = {"movies": ("Home Movies",)}
+
+
+def _lookup(root: Path, name: str) -> Path | None:
+    try:
+        if (root / name).is_dir():
+            return root / name
+        for child in root.iterdir():
+            if child.is_dir() and child.name.lower() == name.lower():
+                return child
+    except OSError:
+        pass
+    return None
+
+
+def _has_files(folder: Path) -> bool:
+    try:
+        return any(not p.name.startswith(".") for p in folder.iterdir())
+    except OSError:
+        return False
+
+
+def find_folders(root: Path, name: str) -> list[Path]:
+    """Every folder in root that answers to name: any case, or an alias ("Movies"
+    and "Home Movies"). The configured name comes first."""
+    names = [name] + [a for a in FOLDER_ALIASES.get(name.lower(), ()) if a.lower() != name.lower()]
+    found = []
+    for p in (_lookup(root, n) for n in names):
+        if p is not None and p not in found:
+            found.append(p)
+    return found
+
+
+def find_folder(root: Path, name: str) -> Path | None:
+    """The main one of find_folders (the configured name, unless it is empty and
+    an alias isn't); None if none is there."""
+    found = find_folders(root, name)
+    return next((p for p in found if _has_files(p)), found[0]) if found else None
+
+
 def _find_subdir(root: Path, name: str) -> Path:
-    """root/name, but forgiving about case ("movies", "MOVIES" also work)."""
-    exact = root / name
-    if exact.is_dir() or not root.is_dir():
-        return exact
-    for child in root.iterdir():
-        if child.is_dir() and child.name.lower() == name.lower():
-            return child
-    return exact
+    """root/name, forgiving about case and aliases; root/name if nothing is there yet."""
+    return find_folder(root, name) or root / name
 
 
 def _p(value: str) -> Path:

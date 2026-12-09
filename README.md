@@ -97,6 +97,9 @@ keeps focus while mpv plays, the menu forwards the buttons to mpv over IPC, so t
 
 ## Content drive layout
 
+The movies folder can be called `Movies` or `Home Movies` (any case). If a drive has both,
+their movies are shown together in one list.
+
 ```
 Movies/
   1987 - Christmas at Grandma's.mp4      -> "Christmas at Grandma's", sorted by year

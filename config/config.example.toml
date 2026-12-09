@@ -4,7 +4,7 @@
 [media]
 root = "~/vhs4all-media"        # Pi: "/media/vhs4all". If it has no Movies/Photos folder, USB drives
                                 # under /media, /run/media and /mnt are searched. Settings > Movie drive overrides it.
-movies_subdir = "Movies"
+movies_subdir = "Movies"           # a folder called "Home Movies" works too
 photos_subdir = "Photos"
 
 [state]

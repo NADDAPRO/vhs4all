@@ -20,7 +20,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from . import __version__, diagnostics
 from . import config as config_mod
 from .chapters import chapter_at, fmt_time
-from .library import Movie, scan_movies, scan_photos
+from .library import Movie, scan_movie_folders, scan_photos
 from .diagnostics import status_rows
 from .media import Prefs, auto_root, describe, find_media_folders
 from .player import MpvPlayer, PlaybackResult
@@ -189,7 +189,7 @@ class Backend(QObject):
                 self.statusChanged.emit()
             return
         self._status_started = time.time()
-        folders = (self.cfg.movies_dir, self.cfg.photos_dir)
+        folders = (*self.cfg.movies_dirs, self.cfg.photos_dir)
         installed = shutil.which("tailscale") is not None
 
         def check():
@@ -245,7 +245,7 @@ class Backend(QObject):
         if ok != self._drive_ok:
             self._drive_ok = ok
             self.driveChanged.emit()
-        self._movies = scan_movies(self.cfg.movies_dir) if ok else []
+        self._movies = scan_movie_folders(self.cfg.movies_dirs) if ok else []
         photos = [QUrl.fromLocalFile(str(p)).toString() for p in scan_photos(self.cfg.photos_dir)] if ok else []
         if self.cfg.slideshow_shuffle:
             random.shuffle(photos)

@@ -17,6 +17,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from .config import find_folder, find_folders
 from .library import PHOTO_EXTS, VIDEO_EXTS
 
 log = logging.getLogger(__name__)
@@ -25,16 +26,8 @@ SEARCH_PARENTS = ["/media", "/run/media", "/mnt"]
 
 
 def find_subdir(root: Path, name: str) -> Path | None:
-    """root/name, any case; None if it isn't there."""
-    try:
-        if (root / name).is_dir():
-            return root / name
-        for child in root.iterdir():
-            if child.is_dir() and child.name.lower() == name.lower():
-                return child
-    except OSError:
-        pass
-    return None
+    """root/name, any case, or an alias ("Home Movies" for Movies); None if it isn't there."""
+    return find_folder(root, name)
 
 
 def has_media(root: Path, movies: str = "Movies", photos: str = "Photos") -> bool:
@@ -77,7 +70,7 @@ def describe(root: Path, movies: str = "Movies", photos: str = "Photos") -> Medi
     except OSError:
         free = total = 0
     return MediaFolder(root,
-                       _count(find_subdir(root, movies), VIDEO_EXTS, recursive=False),
+                       sum(_count(f, VIDEO_EXTS, recursive=False) for f in find_folders(root, movies)),
                        _count(find_subdir(root, photos), PHOTO_EXTS, recursive=True),
                        free, total)
 

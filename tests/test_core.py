@@ -130,3 +130,20 @@ def test_ogm_and_dates(tmp_path):
     (tmp_path / "Tape_10.mp4").write_bytes(b"x")
     (tmp_path / "Tape_10.txt").write_text("notes about this tape")
     assert load_sidecar(tmp_path / "Tape_10.mp4") == []
+
+
+def test_movies_and_home_movies_are_both_shown(tmp_path):
+    from vhs4all.config import Config
+    from vhs4all.library import scan_movie_folders
+    from vhs4all.media import describe
+    (tmp_path / "Home Movies").mkdir()
+    (tmp_path / "Home Movies" / "1990 - Beach.mkv").write_bytes(b"x")
+    cfg = Config(media_root=tmp_path)
+    assert cfg.movies_dirs == [tmp_path / "Home Movies"]          # alias alone works
+    assert [m.key for m in scan_movie_folders(cfg.movies_dirs)] == ["1990 - Beach.mkv"]
+    (tmp_path / "Movies").mkdir()
+    (tmp_path / "Movies" / "1985 - Wedding.mkv").write_bytes(b"x")
+    (tmp_path / "Movies" / "1990 - Beach.mkv").write_bytes(b"x")   # same name in both
+    movies = scan_movie_folders(cfg.movies_dirs)
+    assert [m.key for m in movies] == ["1985 - Wedding.mkv", "1990 - Beach.mkv", "Home Movies/1990 - Beach.mkv"]
+    assert describe(tmp_path).movies == 3
