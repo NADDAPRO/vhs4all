@@ -13,7 +13,7 @@ Window {
 
     Theme { id: theme; u: Math.min(win.width / 1920, win.height / 1080) * uiScale }
 
-    // Which screen is showing: home, movies, photos, cable
+    // Which screen is showing: home, movies, tape, photos, settings
     property string screen: "home"
     property int movieIndex: 0
     property string notice: ""
@@ -59,7 +59,7 @@ Window {
             idle.restart()
             var a = win.actionFor(event.key)
             if (backend.playing) { backend.forwardKey(a); return }   // mpv has the screen
-            if (backend.wake()) { win.go("home"); return }   // TV was on cable
+            backend.wake()          // after "Back to TV": make sure the TV shows us again; the key still counts
             if (win.notice !== "") { win.notice = ""; return }
             if (screen === "settings") { settings.handle(a, event.text); return }
             if (a === "") return
@@ -70,7 +70,6 @@ Window {
             else if (screen === "movies") movies.handle(a)
             else if (screen === "tape") tape.handle(a)
             else if (screen === "photos") photos.handle(a)
-            else if (screen === "cable") win.go("home")
         }
     }
 
@@ -82,7 +81,9 @@ Window {
         onChosen: (what) => {
             if (what === "movies") { movies.reset(); win.go("movies") }
             else if (what === "photos") { win.go("photos") }
-            else if (what === "tv") { win.go("cable"); backend.backToTv() }
+            // No "Watching TV" screen: whoever comes back to this input finds Home,
+            // on the first tile, so a stray OK can't send the TV away again.
+            else if (what === "tv") { home.current = 0; backend.backToTv() }
         }
     }
 
@@ -106,14 +107,6 @@ Window {
         onBack: win.go("home")
     }
 
-    MessageScreen {
-        anchors.fill: parent; theme: theme
-        visible: screen === "cable"
-        big: "Watching TV"
-        small: backend.mockTv
-               ? "(Test mode: the TV would switch to the cable box now.)\nPress any button to come back."
-               : "Press any button on the movie remote\nto come back to Home Movies."
-    }
 
     MessageScreen {
         anchors.fill: parent; theme: theme
@@ -126,7 +119,6 @@ Window {
         id: settings; anchors.fill: parent; theme: theme
         visible: screen === "settings"
         onClosed: win.go("home")
-        onTryBackToTv: { win.go("cable"); backend.backToTv() }
     }
 
     // While mpv starts, cover the menu so nothing flickers.

@@ -36,7 +36,7 @@ def test_rows_show_hdmi_1_to_5_and_mark_choice_and_self():
     assert ports[1]["detail"] == "Playback"
     assert ports[2]["own"] and ports[2]["detail"] == "This box (Home Movies)"
     assert ports[4]["detail"] == "Roku Ultra 480"
-    assert rows[-1]["kind"] == "rescan"
+    assert rows[0]["kind"] == "rescan" and rows[0]["title"] == "Look for devices again"
 
 
 def test_rows_before_scanning_have_no_guesses():
@@ -48,3 +48,8 @@ def test_choice_is_a_port_not_a_name():
     tv = MockTv("1.0.0.0")
     tv.set_cable_port(5)
     assert tv.cable_pa == "5.0.0.0" and tv.cable_port == 5
+
+
+def test_scan_is_offered_first_and_only_on_demand():
+    rows = tv_port_rows([], chosen=1, own=3, scanned=False)
+    assert rows[0]["kind"] == "rescan" and rows[0]["title"] == "Show what's on each input"

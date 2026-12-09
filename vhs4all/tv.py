@@ -61,7 +61,12 @@ def tv_port_rows(devices: list[HdmiDevice], chosen: int, own: int, scanned: bool
     Names are only hints: the choice is the port, so a new cable box in the same
     jack keeps working."""
     last = max([4, chosen, own] + [d.port for d in devices])
-    rows = []
+    # On demand only: the scan keeps the HDMI-CEC line busy for ~20 s, and the TV
+    # remote's buttons travel on that same line, so the remote feels slow meanwhile.
+    rows = [{"kind": "rescan", "port": 0,
+             "title": "Look for devices again" if scanned else "Show what's on each input",
+             "detail": "Asks each input for its name. Takes about 20 seconds; the remote is slow meanwhile.",
+             "current": False, "own": False}]
     for port in range(1, last + 1):
         here = [d for d in devices if d.port == port and d.address != port_address(own)]
         if port == own:
@@ -74,9 +79,6 @@ def tv_port_rows(devices: list[HdmiDevice], chosen: int, own: int, scanned: bool
             detail = ""
         rows.append({"kind": "port", "port": port, "title": f"HDMI {port}", "detail": detail,
                      "current": port == chosen, "own": port == own})
-    rows.append({"kind": "rescan", "port": 0, "title": "Look for devices again",
-                 "detail": "Asks each input for its name (takes about 20 seconds)",
-                 "current": False, "own": False})
     return rows
 
 

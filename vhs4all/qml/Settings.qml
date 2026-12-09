@@ -8,13 +8,12 @@ Rectangle {
     id: root
     property var theme
     signal closed()
-    signal tryBackToTv()                 // leave Settings and press "Back to TV" for real
     color: theme.bg
 
     property int section: 0              // index into pages
     property bool inPage: false          // the remote is on the page, not the menu
     property string overlay: ""          // "", "keyboard", "busy", "result", "confirm"
-    property string confirmKind: ""      // "app", "device" or "trytv" while overlay === "confirm"
+    property string confirmKind: ""      // "app" or "device" while overlay === "confirm"
     property string confirmText: ""
     property string busyText: ""
     property string resultText: ""
@@ -35,7 +34,7 @@ Rectangle {
 
     function open() {
         section = 0; inPage = false; overlay = ""
-        backend.refreshDiagnostics(); backend.wifiScan(); backend.refreshMedia(); backend.refreshTvPorts()
+        backend.refreshDiagnostics(); backend.wifiScan(); backend.refreshMedia()
         idle.restart()
     }
 
@@ -120,19 +119,13 @@ Rectangle {
         var r = backend.tvPorts[tvList.currentIndex]
         if (!r) return
         if (r.kind === "rescan") { backend.refreshTvPorts(); return }
+        // Saved at once; no forced test (it would switch the TV away from Settings).
         var res = backend.chooseTvPort(r.port)
-        if (!res.ok) { showResult(false, res.message); return }
-        confirmKind = "trytv"
-        confirmText = res.message + "\nTry it now? The TV will switch to HDMI " + r.port
-                      + ".\nAny button on this remote brings you back."
-        overlay = "confirm"
+        showResult(res.ok, res.message)
     }
 
     function confirmed() {
-        if (confirmKind === "trytv") {
-            overlay = ""
-            tryBackToTv()
-        } else if (confirmKind === "app") {
+        if (confirmKind === "app") {
             busyText = "Restarting Home Movies…"; overlay = "busy"
             backend.restartApp()
         } else {
@@ -439,8 +432,7 @@ Rectangle {
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 30 * theme.u }
                 text: root.overlay === "busy" ? "Please wait"
                       : root.overlay === "confirm"
-                        ? (root.confirmKind === "trytv" ? "OK  to try it now        BACK  to stay here"
-                                                        : "OK  to restart        BACK  to cancel")
+                        ? "OK  to restart        BACK  to cancel"
                       : "Press any button"
                 color: theme.dim; font.pixelSize: 36 * theme.u; font.family: theme.font
             }

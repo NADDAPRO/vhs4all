@@ -304,11 +304,13 @@ class Backend(QObject):
 
     @Slot(result=bool)
     def wake(self) -> bool:
-        """Called on every key press. If we sent the TV to cable, a press on
-        the movie remote brings it back to us and is otherwise swallowed."""
+        """Called on every key press. If we sent the TV to cable, make sure it
+        shows us again (a remote that reaches the Pi while the TV is elsewhere,
+        e.g. an IR receiver). The key itself is handled as usual; there is no
+        "Watching TV" screen to dismiss."""
         if not self._on_cable:
             return False
-        self.tv.switch_to_pi()
+        self._bg(self.tv.switch_to_pi, lambda _result: None)
         self._on_cable = False
         self.onCableChanged.emit()
         return True
