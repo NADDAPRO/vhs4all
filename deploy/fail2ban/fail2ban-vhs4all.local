@@ -1,0 +1,5 @@
+# VHS4all: log to the journal (kept in RAM) and keep the ban list in memory,
+# so fail2ban writes nothing to the SD card. Bans are forgotten on restart.
+[Definition]
+logtarget = SYSTEMD-JOURNAL
+dbfile    = :memory:
