@@ -139,21 +139,50 @@ else
   echo "already set"
 fi
 
-# --- 6. TV remote over HDMI-CEC ----------------------------------------------------
-# The kernel already turns the TV remote's CEC buttons into key presses; this keymap
-# makes OK and Back arrive as Enter and Esc. The rc_maps.cfg line (first match wins)
-# makes udev load it whenever a CEC adapter appears, i.e. at every boot.
-step "TV remote (CEC keys)"
+# --- 6. Remotes: the TV remote over HDMI-CEC, and IR receivers ---------------------
+# The kernel turns remote buttons into key presses. These keymaps make OK and Back arrive
+# as Enter and Esc, like a keyboard:
+#   vhs4all-cec.toml  the TV's own remote, through the HDMI cable
+#   vhs4all-ir.toml   any IR receiver (USB Windows MCE receiver, GPIO sensor, ...): the MCE
+#                     remote works out of the box; other remotes are taught in Settings
+# The rc_maps.cfg lines (first match wins) make udev load them whenever a receiver appears,
+# i.e. at every boot and when a USB receiver is plugged in. For IR receivers our udev rule
+# then switches on every IR protocol, so any remote's buttons can be seen and taught.
+# Buttons taught in Settings > Remote buttons are applied by the app on top of these.
+step "Remotes (HDMI-CEC and IR keys)"
 install -D -m 644 "$REPO/deploy/rc_keymaps/vhs4all-cec.toml" /etc/rc_keymaps/vhs4all-cec.toml
-RCLINE="cec	*	/etc/rc_keymaps/vhs4all-cec.toml"
-if ! grep -qF "$RCLINE" /etc/rc_maps.cfg; then
-  sed -i "1i # VHS4all: TV remote over HDMI-CEC (deploy/provision.sh)\n$RCLINE" /etc/rc_maps.cfg
+install -D -m 644 "$REPO/deploy/rc_keymaps/vhs4all-ir.toml"  /etc/rc_keymaps/vhs4all-ir.toml
+# Our lines go first, in this order (CEC must match before the IR catch-all). Re-written
+# every run, so an older single CEC line is replaced cleanly.
+RC_CEC="cec	*	/etc/rc_keymaps/vhs4all-cec.toml"
+RC_IR="*	*	/etc/rc_keymaps/vhs4all-ir.toml"
+if [ "$(head -n 3 /etc/rc_maps.cfg)" != "# VHS4all: remotes (deploy/provision.sh)
+$RC_CEC
+$RC_IR" ]; then
+  sed -i -e '/^# VHS4all: /d' -e '\|/etc/rc_keymaps/vhs4all-|d' /etc/rc_maps.cfg
+  sed -i "1i # VHS4all: remotes (deploy/provision.sh)\n$RC_CEC\n$RC_IR" /etc/rc_maps.cfg
+  echo "rc_maps.cfg updated"
 fi
+install -D -m 755 "$REPO/deploy/ir/vhs4all-ir-setup.sh" /usr/local/lib/vhs4all/vhs4all-ir-setup.sh
+install -D -m 644 "$REPO/deploy/ir/91-vhs4all-ir.rules" /etc/udev/rules.d/91-vhs4all-ir.rules
+udevadm control --reload
 for rc in /sys/class/rc/rc*; do
-  [ "$(sed -n 's/^DRV_NAME=//p' "$rc/uevent")" = cec ] || continue
-  ir-keytable -s "$(basename "$rc")" -c -w /etc/rc_keymaps/vhs4all-cec.toml >/dev/null
-  echo "loaded on $(basename "$rc")"
+  [ -e "$rc/uevent" ] || continue
+  drv="$(sed -n 's/^DRV_NAME=//p' "$rc/uevent")"
+  name="$(basename "$rc")"
+  if [ "$drv" = cec ]; then
+    ir-keytable -s "$name" -c -w /etc/rc_keymaps/vhs4all-cec.toml >/dev/null
+    echo "TV remote (HDMI-CEC): keymap loaded on $name"
+  else
+    ir-keytable -s "$name" -c -w /etc/rc_keymaps/vhs4all-ir.toml >/dev/null
+    /usr/local/lib/vhs4all/vhs4all-ir-setup.sh "$name"
+    echo "IR receiver ($drv): keymap loaded on $name, all IR protocols on"
+  fi
 done
+# The usual USB IR receivers (Windows MCE "eHome" boxes) use the kernel's mceusb driver,
+# which loads by itself when one is plugged in. Just say whether this kernel has it.
+modinfo mceusb >/dev/null 2>&1 && echo "USB MCE IR receivers supported (mceusb driver present)" \
+  || echo "!! this kernel has no mceusb driver: USB MCE IR receivers won't work" >&2
 
 # --- Sound: PipeWire for the kiosk user only ----------------------------------------
 # mpv plays through PipeWire, which keeps the HDMI output fed with silence between

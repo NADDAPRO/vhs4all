@@ -1,0 +1,3 @@
+# VHS4all: an IR receiver appeared: decode every IR protocol (see vhs4all-ir-setup.sh).
+# Runs after the standard ir-keytable rule (60-/70-), which loads the keymap.
+ACTION=="add", SUBSYSTEM=="input", SUBSYSTEMS=="rc", KERNEL=="event*", ENV{.vhs4all_rc}="$id", RUN+="/usr/local/lib/vhs4all/vhs4all-ir-setup.sh $env{.vhs4all_rc}"

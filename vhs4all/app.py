@@ -26,6 +26,7 @@ from .library import Movie, scan_movie_folders, scan_photos
 from .diagnostics import status_rows
 from .media import Prefs, auto_root, describe, find_media_folders
 from .player import MpvPlayer, PlaybackResult
+from . import remote as remote_mod
 from .resume import ResumeStore
 from .tv import make_tv, tv_port_rows
 from .wifi import make_wifi, valid_ssid
@@ -52,6 +53,8 @@ class Backend(QObject):
     tvChanged = Signal()
     statusChanged = Signal()
     slidesChanged = Signal()
+    remoteChanged = Signal()
+    _remotePress = Signal(str, object)       # listener thread -> GUI thread
 
     def __init__(self, cfg: config_mod.Config):
         super().__init__()
@@ -93,6 +96,24 @@ class Backend(QObject):
         self._media_busy = False
         self._resolve_media_root()
         log.info("Wi-Fi: %s", self.wifi.name)
+
+        # Remote buttons (Settings > Remote buttons). Standard buttons = the kernel keymap
+        # files, untouched. Taught buttons are put back at start and on every receiver
+        # plugged in later (checked every 5 s; reading a folder, no SD writes).
+        self.remote_mock = cfg.tv_backend == "mock"
+        if self.remote_mock:          # dev VM: a pretend receiver fed by keyboard keys
+            fake = remote_mod.Receiver("rc-test", "ir", "test", "test mode: keyboard keys", Path("/dev/null"))
+            self.remote = remote_mod.Remote(self.prefs, find=lambda: [fake], apply_one=lambda rx, m: True)
+        else:
+            self.remote = remote_mod.Remote(self.prefs)
+        self._receivers: list = []
+        self._learner: remote_mod.Learner | None = None
+        self._listener = remote_mod.Listener(lambda kind, sc: self._remotePress.emit(kind, sc))
+        self._remotePress.connect(self._remote_pressed)
+        self._learn_timer = QTimer(self, interval=250, timeout=self._learn_tick)
+        self._remote_timer = QTimer(self, interval=5000, timeout=self._remote_poll)
+        self._remote_poll()
+        self._remote_timer.start()
 
         # Proof of life for SSH checks (python3 -m vhs4all.diagnostics): written from
         # the UI thread, so it stops if the UI ever freezes.
@@ -642,8 +663,104 @@ class Backend(QObject):
         return {"ok": True, "message": f"Back to TV now switches to HDMI {port}."}
 
     def shutdown(self):
+        if self._learner and self._learner.active:
+            self._learner.cancel()          # never leave buttons under test switched on
+        self._listener.stop()
         if self._playing:
             self.player.stop()
+
+    # --- Settings > Remote buttons ----------------------------------------------
+
+    def _remote_poll(self):
+        rxs = self.remote.poll()
+        titles = [r.title for r in rxs]
+        if titles != [r.title for r in self._receivers]:
+            self._receivers = rxs
+            self.remoteChanged.emit()
+
+    @Property("QVariantMap", notify=remoteChanged)
+    def remoteInfo(self):
+        return {"standard": self.remote.standard,
+                "receivers": [r.title for r in self._receivers],
+                "mock": self.remote_mock}
+
+    @Property(bool, notify=remoteChanged)
+    def remoteLearning(self):
+        return bool(self._learner and self._learner.active)
+
+    @Property("QVariantMap", notify=remoteChanged)
+    def remoteLearn(self):
+        ln = self._learner
+        if ln is None:
+            return {"phase": ""}
+        now = time.monotonic()
+        total = len(remote_mod.ACTIONS) if ln.phase == "teach" else len(ln.order)
+        return {"phase": ln.phase, "action": ln.action,
+                "label": remote_mod.LABELS.get(ln.action, ""),
+                "step": ln.step, "total": total, "note": ln.note,
+                "seconds": ln.seconds_left(now),
+                "taught": [remote_mod.LABELS[a].split()[0] for a in remote_mod.ACTIONS if a in ln.taught]}
+
+    @Slot()
+    def remoteTeach(self):
+        if self._learner and self._learner.active:
+            return
+        self._learner = self.remote.learner()
+        self._learner.start(time.monotonic())
+        log.info("Remote: teaching new buttons")
+        if not self.remote_mock:
+            self._listener.start()
+        self._learn_timer.start()
+        self.remoteChanged.emit()
+
+    @Slot()
+    def remoteCancel(self):
+        if self._learner and self._learner.active:
+            self._learner.cancel()
+            self._learn_end()
+
+    @Slot(int)
+    def remoteTestPress(self, code: int):
+        """Dev VM only: a keyboard key stands in for a remote button."""
+        if self.remote_mock and code:
+            self._remote_pressed("ir", code)
+
+    def _remote_pressed(self, kind: str, scancode: int):
+        ln = self._learner
+        if not (ln and ln.active):
+            return
+        ln.press(kind, int(scancode), time.monotonic())
+        if not ln.active:
+            self._learn_end()
+        self.remoteChanged.emit()
+
+    def _learn_tick(self):
+        ln = self._learner
+        if ln is None:
+            self._learn_timer.stop()
+            return
+        ln.tick(time.monotonic())
+        if not ln.active:
+            self._learn_end()
+        self.remoteChanged.emit()           # the countdown
+
+    def _learn_end(self):
+        self._learn_timer.stop()
+        self._listener.stop()
+        log.info("Remote: teaching ended: %s", self._learner.phase if self._learner else "?")
+        self.remoteChanged.emit()
+
+    @Slot(result="QVariantMap")
+    def remoteReset(self):
+        if self._learner and self._learner.active:
+            return {"ok": False, "message": "Busy teaching buttons."}
+        was = self.remote.standard
+        ok = self.remote.reset()
+        self.remoteChanged.emit()
+        if not ok:
+            return {"ok": False, "message": "Could not set the buttons back.\nRestart the whole device to finish."}
+        return {"ok": True, "message": "The standard buttons are back." if not was
+                else "The standard buttons are already in use."}
 
     # --- Settings > Restart -------------------------------------------------
     @Slot()

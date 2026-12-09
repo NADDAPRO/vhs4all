@@ -57,6 +57,9 @@ plugged into the same jack keeps working. Saved in `state/settings.json`; overri
 `[tv] cable_physical_address`. A TV may ignore the switch to a box that doesn't speak CEC:
 test on site.
 
+**Remote buttons**: teach the box a different remote, or go back to the standard buttons.
+See [Remotes](#remotes-tv-remote-ir-receivers-and-teaching-buttons) below.
+
 **Slideshow**: how long each photo shows, 5 to 60 seconds in steps of 5. Saved in
 `state/settings.json`; overrides `[slideshow] seconds`.
 
@@ -64,6 +67,59 @@ test on site.
 few seconds) or *Restart the whole device* (`systemctl reboot`; logind allows it for the user on the
 TV, so no extra permission). Both ask "OK to restart, BACK to cancel" first. In the dev VM the
 device restart is only pretended.
+
+## Remotes: TV remote, IR receivers, and teaching buttons
+
+Every remote the box hears is a kernel "rc" device, and the kernel turns its buttons into key
+presses with a keymap that `deploy/provision.sh` installs:
+
+| Remote | How it arrives | Keymap | Out of the box |
+|---|---|---|---|
+| The TV's own remote | HDMI-CEC, through the HDMI cable | `deploy/rc_keymaps/vhs4all-cec.toml` | arrows, OK, Back, play/pause, stop |
+| An IR remote | an IR receiver: a USB Windows Media Center ("eHome", `mceusb` driver) box, a GPIO IR sensor, ... | `deploy/rc_keymaps/vhs4all-ir.toml` | the Windows MCE remote: arrows, OK, Enter, Back, play/pause, stop, >> and << |
+| A keyboard (or a remote that pretends to be one) | USB/Bluetooth | none | arrows, Enter, Esc; always works, never changed |
+
+The key presses then reach whatever is on the screen (menu or movie), so OK means Enter and
+Back means Esc everywhere. For IR receivers every IR protocol is decoded (NEC, RC-5, RC-6,
+Sony, ...; `deploy/ir/`), so any IR remote's buttons can be seen; buttons not in a keymap do
+nothing until they are taught.
+
+**Teach the buttons of a remote** (Settings > Remote buttons): the box asks for **UP, DOWN,
+LEFT, RIGHT, OK, BACK** one at a time. A button already used for something earlier in the
+list is refused. Then comes a **test**: the new buttons are switched on, and the box asks for
+UP/DOWN/LEFT/RIGHT/OK in a random order, using only the new buttons (any other button just
+gets "that button isn't one of the new ones"). Passing it keeps the new buttons. If no
+correct button comes for 20 seconds, the old buttons come back by themselves and nothing
+is changed (like a TV's or Windows' "keep this screen setting?"). Teaching stops by itself,
+changing nothing, after 30 seconds without a button.
+
+- Taught buttons change only those six buttons, on top of the keymap: the TV remote's other
+  buttons, any other remote and the keyboard keep working as before.
+- **Use the standard buttons** puts the keymap files back exactly.
+- With the standard buttons (the default) the app never touches the kernel's keymaps, so a
+  box nobody teaches behaves exactly as before this feature existed.
+- Saved as `remote_buttons` in `state/settings.json`: one small write when a new set is kept,
+  nothing else. The kernel keymaps are in RAM, so the app puts taught buttons back at every
+  start and on any receiver plugged in later (checked every 5 seconds).
+- In the dev VM a pretend receiver stands in: while teaching or testing, any keyboard key is a
+  "remote button".
+
+Over SSH (from the installed copy, so it matches what runs on the TV):
+
+```bash
+cd /opt/vhs4all
+python3 -m vhs4all.remote                  # receivers found, keymaps, taught buttons
+sudo python3 -m vhs4all.remote listen      # each button press as it arrives (Ctrl+C to stop)
+sudo -u vhs python3 -m vhs4all.remote reset && sudo systemctl restart vhs4all-kiosk
+                                           # forget taught buttons: standard buttons again
+sudo ir-keytable                           # the kernel's own view of each receiver
+```
+
+**Trying a USB IR receiver** (after `git pull && sudo deploy/provision.sh`): plug it in,
+then `cd /opt/vhs4all && python3 -m vhs4all.remote` should list an *IR receiver*; `dmesg | tail` should mention
+`mceusb` (or another IR driver). `sudo python3 -m vhs4all.remote listen` shows a line for each
+press (the receiver's red light should blink too). A Windows MCE remote then works straight
+away; any other remote: teach it in Settings > Remote buttons.
 
 ## In the dev VM
 

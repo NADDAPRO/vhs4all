@@ -12,7 +12,7 @@ Rectangle {
 
     property int section: 0              // index into pages
     property bool inPage: false          // the remote is on the page, not the menu
-    property string overlay: ""          // "", "keyboard", "busy", "result", "confirm"
+    property string overlay: ""          // "", "keyboard", "busy", "result", "confirm", "learn"
     property string confirmKind: ""      // "app" or "device" while overlay === "confirm"
     property string confirmText: ""
     property string busyText: ""
@@ -27,6 +27,7 @@ Rectangle {
         { key: "wifi",   title: "Wi-Fi", icon: "📶" },
         { key: "drive",  title: "Movie drive", icon: "💾" },
         { key: "tv",     title: "Back to TV", icon: "📺" },
+        { key: "remote", title: "Remote buttons", icon: "🎮" },
         { key: "slides", title: "Slideshow", icon: "🖼" },
         { key: "restart", title: "Restart", icon: "🔄" },
         { key: "leave",  title: "Leave settings", icon: "🏠" }
@@ -39,9 +40,15 @@ Rectangle {
         idle.restart()
     }
 
-    function leave() { overlay = ""; closed() }
+    function leave() {
+        if (backend.remoteLearning) backend.remoteCancel()     // never leave buttons under test on
+        overlay = ""; closed()
+    }
 
-    function showResult(ok, text) { resultOk = ok; resultText = text; overlay = "result" }
+    // A message stays up at least 1.5 s: the remote button that finished a step (often
+    // seen twice, as a raw button and as a key) must not also close the message about it.
+    property double resultAt: 0
+    function showResult(ok, text) { resultOk = ok; resultText = text; overlay = "result"; resultAt = Date.now() }
 
     function enterPage() {
         if (page === "leave") { leave(); return }
@@ -52,6 +59,7 @@ Rectangle {
         else if (page === "tv") tvList.first()
         else if (page === "slides") slidesList.pick(backend.slideSeconds)
         else if (page === "restart") restartList.first()
+        else if (page === "remote") remoteList.first()
     }
 
     // --- Wi-Fi ---------------------------------------------------------------
@@ -116,6 +124,43 @@ Rectangle {
         overlay = "confirm"
     }
 
+    // --- Remote buttons ------------------------------------------------------------
+    // Teach: the box asks for UP, DOWN, LEFT, RIGHT, OK, BACK in turn. Then a test with
+    // only the new buttons; if nobody passes it, the old buttons come back by themselves.
+    readonly property var remoteRows: [
+        { kind: "teach", title: "Teach the buttons of a remote",
+          detail: "Press each button when asked. Nothing changes unless the test after it is passed." },
+        { kind: "standard", title: "Use the standard buttons", mark: backend.remoteInfo.standard ? "✓" : "",
+          detail: "The TV remote's arrows, OK and Back, as when new. The keyboard always works." }
+    ]
+
+    function remoteOk() {
+        var r = remoteRows[remoteList.currentIndex]
+        if (!r) return
+        if (r.kind === "teach") {
+            if (backend.remoteInfo.receivers.length === 0) {
+                showResult(false, "No remote can be heard right now.\nPlug in the IR receiver, or check the HDMI cable.")
+                return
+            }
+            backend.remoteTeach()
+            overlay = "learn"
+        } else {
+            var res = backend.remoteReset()
+            showResult(res.ok, res.message)
+        }
+    }
+
+    function remoteDone(phase) {
+        if (phase === "kept")
+            showResult(true, "The new buttons are saved.\nThe keyboard works as always.")
+        else if (phase === "reverted")
+            showResult(false, "The test wasn't finished, so the old buttons are back.\nNothing was changed.")
+        else if (phase === "failed")
+            showResult(false, "Those buttons could not be switched on.\nNothing was changed.")
+        else
+            showResult(false, "No button was pressed for a while.\nNothing was changed.")
+    }
+
     // --- Slideshow -------------------------------------------------------------------
     readonly property var slideRows: {
         var rows = []
@@ -151,10 +196,11 @@ Rectangle {
     // --- Keys --------------------------------------------------------------------
     function handle(a, typed) {
         idle.restart()
-        if (overlay === "result") { overlay = ""; return }
+        if (overlay === "result") { if (Date.now() - resultAt > 1500) overlay = ""; return }
         if (overlay === "busy") return
         if (overlay === "confirm") { if (a === "ok") confirmed(); else if (a !== "") overlay = ""; return }
         if (overlay === "keyboard") { kb.handle(a, typed); return }
+        if (overlay === "learn") return          // the remote's raw buttons go to the backend instead
         if (a === "") return
         if (!inPage) {
             if (a === "up") section = Math.max(0, section - 1)
@@ -166,7 +212,7 @@ Rectangle {
         if (a === "back" || a === "left") { inPage = false; return }
         var list = page === "status" ? statusList : (page === "wifi" ? wifiList
                  : (page === "drive" ? driveList : (page === "tv" ? tvList
-                 : (page === "slides" ? slidesList : restartList))))
+                 : (page === "slides" ? slidesList : (page === "remote" ? remoteList : restartList)))))
         if (a === "up") list.move(-1)
         else if (a === "down") list.move(1)
         else if (a === "ok") {
@@ -179,6 +225,7 @@ Rectangle {
                 showResult(true, "Each photo now shows for " + backend.slideSeconds + " seconds.")
             }
             else if (page === "restart") restartOk()
+            else if (page === "remote") remoteOk()
         }
     }
 
@@ -187,6 +234,11 @@ Rectangle {
     Connections {
         target: backend
         function onWifiResult(ok, text) { root.showResult(ok, text) }
+        function onRemoteChanged() {
+            if (root.overlay !== "learn") return
+            idle.restart()
+            if (!backend.remoteLearning) root.remoteDone(backend.remoteLearn.phase)
+        }
     }
 
     // --- Layout --------------------------------------------------------------------
@@ -381,6 +433,35 @@ Rectangle {
             }
         }
 
+        // Remote buttons ------------------------------------------------------------------
+        Item {
+            anchors.fill: parent; anchors.margins: 30 * theme.u
+            visible: root.page === "remote"
+            Text { textFormat: Text.PlainText;
+                id: remoteNow
+                width: parent.width; wrapMode: Text.WordWrap
+                text: backend.remoteInfo.standard ? "Using the standard buttons" : "Using buttons taught on this box"
+                color: theme.text; font.pixelSize: 44 * theme.u; font.bold: true; font.family: theme.font
+            }
+            Text { textFormat: Text.PlainText;
+                id: remoteHeard
+                anchors.top: remoteNow.bottom; anchors.topMargin: 8 * theme.u
+                width: parent.width; wrapMode: Text.WordWrap
+                text: backend.remoteInfo.receivers.length
+                      ? "Remotes it can hear:  " + backend.remoteInfo.receivers.join(",  ")
+                      : "No remote receiver found (IR receiver unplugged? HDMI-CEC off?)"
+                color: backend.remoteInfo.receivers.length ? theme.dim : theme.warn
+                font.pixelSize: 34 * theme.u; font.family: theme.font
+            }
+            SettingsList {
+                id: remoteList; theme: root.theme
+                anchors { top: remoteHeard.bottom; bottom: parent.bottom; left: parent.left; right: parent.right
+                          topMargin: 24 * theme.u }
+                active: root.inPage && root.page === "remote"
+                model: root.remoteRows
+            }
+        }
+
         // Slideshow ----------------------------------------------------------------------
         Item {
             anchors.fill: parent; anchors.margins: 30 * theme.u
@@ -495,6 +576,56 @@ Rectangle {
                         ? "OK  to restart        BACK  to cancel"
                       : "Press any button"
                 color: theme.dim; font.pixelSize: 36 * theme.u; font.family: theme.font
+            }
+        }
+    }
+
+    // Teaching / testing remote buttons: everything comes from the backend (raw remote
+    // buttons); ordinary key presses are ignored meanwhile (see handle()).
+    Rectangle {
+        id: learnBox
+        anchors.fill: parent; color: theme.bg
+        visible: root.overlay === "learn"
+        readonly property var st: backend.remoteLearn
+        readonly property bool testing: st.phase === "test"
+        Column {
+            anchors.centerIn: parent; width: parent.width * 0.8
+            spacing: 40 * theme.u
+            Text { textFormat: Text.PlainText;
+                width: parent.width; horizontalAlignment: Text.AlignHCenter
+                text: learnBox.testing ? "Test the new buttons" : "Teach the remote's buttons"
+                color: theme.dim; font.pixelSize: 48 * theme.u; font.family: theme.font
+            }
+            Text { textFormat: Text.PlainText;
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                text: "Press  " + (learnBox.st.label || "")
+                color: theme.text; font.pixelSize: 110 * theme.u; font.bold: true; font.family: theme.font
+            }
+            Row {          // one dot per button: done / now / to come
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 26 * theme.u
+                Repeater {
+                    model: learnBox.st.total || 0
+                    Rectangle {
+                        width: 40 * theme.u; height: width; radius: width / 2
+                        color: index < learnBox.st.step ? theme.good : (index === learnBox.st.step ? theme.highlight : theme.tile)
+                    }
+                }
+            }
+            Text { textFormat: Text.PlainText;
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                visible: text !== ""
+                text: learnBox.st.note || ""
+                color: theme.warn; font.pixelSize: 50 * theme.u; font.bold: true; font.family: theme.font
+            }
+            Text { textFormat: Text.PlainText;
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                text: learnBox.testing
+                      ? "Use the NEW buttons for this test.\nIf it isn't finished, the old buttons come back by themselves in " + learnBox.st.seconds + " seconds."
+                      : "Taught so far:  " + ((learnBox.st.taught || []).join("  ") || "none")
+                        + "\nNo button for " + learnBox.st.seconds + " seconds stops this; nothing changes."
+                color: learnBox.testing ? theme.text : theme.dim
+                font.pixelSize: 40 * theme.u; font.family: theme.font
             }
         }
     }

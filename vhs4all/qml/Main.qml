@@ -35,7 +35,8 @@ Window {
     }
 
     // Every remote button arrives here as a key, and is turned into one of six
-    // actions. The IR remote (Flirc / ir-keytable) and keyboard both look like keys.
+    // actions. The TV remote (HDMI-CEC), an IR receiver and the keyboard all arrive as keys
+    // (the kernel keymaps in deploy/rc_keymaps, plus any buttons taught in Settings > Remote buttons).
     function actionFor(key) {
         switch (key) {
         case Qt.Key_Up: return "up"
@@ -61,7 +62,12 @@ Window {
             if (backend.playing) { backend.forwardKey(a); return }   // mpv has the screen
             backend.wake()          // after "Back to TV": make sure the TV shows us again; the key still counts
             if (win.notice !== "") { win.notice = ""; return }
-            if (screen === "settings") { settings.handle(a, event.text); return }
+            if (screen === "settings") {
+                // Teaching remote buttons: the backend reads the remote itself; key presses
+                // are ignored (in the dev VM a keyboard key stands in for a remote button).
+                if (backend.remoteLearning) { if (backend.remoteInfo.mock) backend.remoteTestPress(event.nativeScanCode || event.key); return }
+                settings.handle(a, event.text); return
+            }
             if (a === "") return
             if ((screen === "home" || !backend.driveOk) && win.checkUnlock(a)) {
                 settings.open(); win.go("settings"); return
