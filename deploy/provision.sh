@@ -42,7 +42,7 @@ PKGS=(
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript
   qt6-wayland
   pipewire wireplumber
-  fonts-dejavu-core
+  fonts-dejavu-core fonts-noto-color-emoji   # the menu's icons are emoji
 )
 missing=()
 for p in "${PKGS[@]}"; do
