@@ -45,6 +45,7 @@ PKGS=(
   fonts-dejavu-core fonts-noto-color-emoji   # the menu's icons are emoji
   wayvnc                                     # remote screen over Tailscale (kiosk-session.sh)
   exfatprogs ntfs-3g                         # movie drives formatted exFAT or NTFS
+  fail2ban python3-systemd                   # blocks SSH password guessing (reads the journal)
 )
 missing=()
 for p in "${PKGS[@]}"; do
@@ -189,6 +190,19 @@ if [ -f "$REPO/deploy/50-vhs4all-networkmanager.rules" ]; then
     /etc/polkit-1/rules.d/50-vhs4all-networkmanager.rules
   echo "installed polkit rule"
 fi
+
+# --- SSH: slow down password guessing ----------------------------------------------------
+# SSH stays open on every network (so any family can reach their box their own way), but
+# fail2ban blocks an address for an hour after 5 failed logins in 10 minutes. Tailscale
+# addresses are never blocked. Logs to the journal and keeps bans in memory: no SD writes.
+step "SSH guessing protection (fail2ban)"
+install -D -m 644 "$REPO/deploy/fail2ban/jail-vhs4all.local" /etc/fail2ban/jail.d/vhs4all.local
+install -D -m 644 "$REPO/deploy/fail2ban/fail2ban-vhs4all.local" /etc/fail2ban/fail2ban.d/vhs4all.local
+systemctl enable fail2ban >/dev/null 2>&1
+systemctl restart fail2ban
+for i in 1 2 3 4 5 6 7 8 9 10; do fail2ban-client ping >/dev/null 2>&1 && break; sleep 1; done
+fail2ban-client status sshd >/dev/null 2>&1 && echo "fail2ban watching SSH: 5 tries / 10 min -> 1 h block" \
+  || echo "!! fail2ban did not start: journalctl -u fail2ban" >&2
 
 # --- No passwords left lying around by Raspberry Pi Imager --------------------------------
 # Imager's first-boot setup (cloud-init) leaves the Wi-Fi password and the login password's
