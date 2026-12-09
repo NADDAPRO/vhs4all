@@ -190,6 +190,32 @@ if [ -f "$REPO/deploy/50-vhs4all-networkmanager.rules" ]; then
   echo "installed polkit rule"
 fi
 
+# --- No passwords left lying around by Raspberry Pi Imager --------------------------------
+# Imager's first-boot setup (cloud-init) leaves the Wi-Fi password and the login password's
+# hash in plain text on the boot partition (/boot/firmware/network-config, user-data, which
+# any account can read), and cloud-init copies them into /var/lib/cloud and its log. Once that
+# first boot is done they are not needed: NetworkManager keeps its own root-only copy of the
+# Wi-Fi password. So switch cloud-init off, blank the secrets, and clear its copies and logs.
+step "Passwords left by Pi Imager"
+if [ -f /var/lib/cloud/instance/boot-finished ] || [ -f /etc/cloud/cloud-init.disabled ]; then
+  touch /etc/cloud/cloud-init.disabled 2>/dev/null || true
+  scrubbed=0
+  for f in /boot/firmware/network-config /boot/firmware/user-data; do
+    if [ -f "$f" ] && grep -qiE '^\s*(password|passwd|hashed_passwd|plain_text_passwd|psk)\s*:' "$f"; then
+      sed -i -E '/^\s*(password|passwd|hashed_passwd|plain_text_passwd|psk)\s*:/Id' "$f"
+      scrubbed=1
+    fi
+  done
+  if [ "$scrubbed" -eq 1 ] || [ -d /var/lib/cloud/instances ]; then
+    command -v cloud-init >/dev/null && cloud-init clean --logs >/dev/null 2>&1 || true
+    echo "cloud-init off; plain-text passwords removed from the boot partition and its copies"
+  else
+    echo "nothing left to clean"
+  fi
+else
+  echo "first-boot setup hasn't finished yet; run this script again after it has"
+fi
+
 # --- Wi-Fi chip: WPA2 login, not WPA3 ----------------------------------------------------
 # The Pi's Wi-Fi chip (CYW43455) firmware crashes while logging in to networks that offer
 # WPA3 (SAE): "brcmf_cyw_mgmt_tx: TX Auth frame operation is timedout", then "Firmware has
