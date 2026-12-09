@@ -74,7 +74,7 @@ def teach_all(ln, now=0.0):
 def test_learn_refuses_a_button_already_taken():
     box = Box()
     ln = r.Learner(old={}, apply=box.apply, save=box.save, rng=random.Random(1))
-    ln.start(0)
+    ln.start(-5)
     ln.press("ir", 0x100, 1)
     assert ln.action == "down"
     ln.press("ir", 0x100, 2)
@@ -86,7 +86,7 @@ def test_learn_refuses_a_button_already_taken():
 def test_learn_then_pass_test_keeps():
     box = Box()
     ln = r.Learner(old={}, apply=box.apply, save=box.save, rng=random.Random(2))
-    ln.start(0)
+    ln.start(-5)
     teach_all(ln)
     assert ln.phase == "test" and sorted(ln.order) == sorted(r.TEST_ACTIONS)
     assert box.applied == [ln.taught]           # new buttons switched on for the test
@@ -105,7 +105,7 @@ def test_test_times_out_and_reverts():
     box = Box()
     old = mapping("cec", 0x40)
     ln = r.Learner(old=old, apply=box.apply, save=box.save)
-    ln.start(0)
+    ln.start(-5)
     teach_all(ln, 0)
     ln.press("ir", ln.taught[ln.order[0]].scancode, 10)    # a correct press restarts the clock
     ln.tick(10 + r.TEST_SECONDS - 1)
@@ -117,7 +117,7 @@ def test_test_times_out_and_reverts():
 def test_teach_times_out_without_touching_anything():
     box = Box()
     ln = r.Learner(old={}, apply=box.apply, save=box.save)
-    ln.start(0)
+    ln.start(-5)
     ln.press("ir", 1, 5)
     ln.tick(5 + r.STEP_SECONDS)
     assert ln.phase == "canceled" and box.applied == [] and box.saved is None
@@ -126,7 +126,7 @@ def test_teach_times_out_without_touching_anything():
 def test_apply_failure_reverts():
     calls = []
     ln = r.Learner(old={}, apply=lambda m: calls.append(m) or not m, save=lambda m: None)
-    ln.start(0)
+    ln.start(-5)
     teach_all(ln)
     assert ln.phase == "failed" and calls[-1] == {}
 
@@ -150,7 +150,7 @@ def test_remote_keep_apply_and_reset(tmp_path):
     rem = r.Remote(prefs, find=lambda: list(found), apply_one=lambda x, m: calls.append((x.rc, m)) or True,
                    touched=touched)
     ln = rem.learner(random.Random(3))
-    ln.start(0)
+    ln.start(-5)
     teach_all(ln)
     for a in ln.order:
         ln.press("ir", ln.taught[a].scancode, 1)
@@ -213,3 +213,24 @@ def test_listener_quick_restart():
     lst.start(); lst.stop(); lst.start()
     assert lst._thread.is_alive() and not lst._stop.is_set()
     lst.stop()
+
+
+def test_ignores_the_opening_press_and_hdmi_echoes():
+    box = Box()
+    ln = r.Learner(old={}, apply=box.apply, save=box.save, rng=random.Random(4))
+    ln.start(0)
+    ln.press("cec", 0x00, 0.3)          # the OK that opened the screen, via the TV
+    assert ln.step == 0
+    t = 2.0
+    for i, _ in enumerate(r.ACTIONS):
+        ln.press("ir", 0x445 + i, t)
+        ln.press("cec", 0x01 + i, t + 0.2)   # the TV passes the same press on
+        t += 2
+    assert ln.phase == "test" and all(b.kind == "ir" for b in ln.taught.values())
+    ln.press("cec", 0x06, t - 1.8)      # echo of the last one, right as the test starts
+    assert ln.step == 0 and ln.note == ""
+    for a in ln.order:
+        t += 2
+        ln.press("ir", ln.taught[a].scancode, t)
+        ln.press("cec", 0x01, t + 0.2)
+    assert ln.phase == "kept"

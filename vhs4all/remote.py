@@ -368,6 +368,10 @@ class Listener:
 
 FIRST_SECONDS = 90     # time to read the screen and pick up the remote before the first button
 STEP_SECONDS = 30      # no press for this long while teaching: give up, nothing changed
+# A remote aimed at the TV can reach the box twice: as IR into the receiver, and again a
+# moment later through the TV over HDMI-CEC (the TV passes on buttons it understands).
+SETTLE = 1.0           # presses right after teaching/testing starts belong to the screen before
+ECHO = 1.0             # the same press arriving again from the other kind of receiver
 TEST_SECONDS = 20      # no correct press for this long while testing: back to the old buttons
 
 
@@ -389,10 +393,14 @@ class Learner:
     step: int = 0
     deadline: float = 0.0
     note: str = ""                    # one line about the last press (refused, wrong button)
+    quiet_until: float = 0.0
+    last: tuple = ("", -1e9)          # (kind, when) of the last press that counted
 
     def start(self, now: float):
         self.phase, self.taught, self.step, self.note = "teach", {}, 0, ""
         self.deadline = now + FIRST_SECONDS
+        self.quiet_until = now + SETTLE       # the OK that opened this screen, and its HDMI echo
+        self.last = ("", -1e9)
 
     @property
     def active(self) -> bool:
@@ -407,8 +415,11 @@ class Learner:
         return ""
 
     def press(self, kind: str, scancode: int, now: float):
-        if not self.active:
+        if not self.active or now < self.quiet_until:
             return
+        if kind != self.last[0] and now - self.last[1] < ECHO:
+            return                            # the same press, through the TV as well
+        self.last = (kind, now)
         b = Button(kind, scancode)
         if self.phase == "teach":
             taken = next((a for a, x in self.taught.items() if x == b), None)
@@ -442,6 +453,7 @@ class Learner:
         self.step = 0
         self.phase = "test"
         self.deadline = now + TEST_SECONDS
+        self.quiet_until = now + SETTLE       # the HDMI echo of the last button taught
         if not self.apply(dict(self.taught)):
             self.apply(self.old)
             self.phase = "failed"
