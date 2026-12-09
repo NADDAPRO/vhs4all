@@ -187,6 +187,41 @@ class NmcliWifi(Wifi):
                 return f[0]
         return ""
 
+    def _profile_for(self, ssid: str, uuids) -> str:
+        """UUID of the saved profile for this network name, or ""."""
+        for u in uuids:
+            r = self._run(["-g", "802-11-wireless.ssid", "connection", "show", "uuid", u], timeout=10)
+            if r is not None and r.returncode == 0 and r.stdout.strip() == ssid:
+                return u
+        return ""
+
+    def _rejoin(self, uuid: str, password: str) -> subprocess.CompletedProcess | None:
+        """Join a network that is saved already, with a (possibly new) password.
+
+        `nmcli device wifi connect` can't update a profile that has no key-mgmt
+        set, which is how Raspberry Pi Imager saves the first network ("property
+        is missing"), so set the security fields on the profile and bring it up.
+        If that fails, put the old password back so the box keeps working."""
+        old = None
+        if password:
+            g = self._run(["-s", "-g", "802-11-wireless-security.key-mgmt,802-11-wireless-security.psk",
+                           "connection", "show", "uuid", uuid], timeout=10)
+            if g is not None and g.returncode == 0:
+                old = (g.stdout.splitlines() + ["", ""])[:2]
+            m = self._run(["connection", "modify", "uuid", uuid,
+                           "802-11-wireless-security.key-mgmt", "wpa-psk",
+                           "802-11-wireless-security.psk", password], timeout=15)
+            if m is None or m.returncode != 0:
+                return m
+        r = self._run(["--wait", "45", "connection", "up", "uuid", uuid], timeout=60)
+        if (r is None or r.returncode != 0) and old and old[1]:
+            log.info("New password failed; restoring the old one")
+            self._run(["connection", "modify", "uuid", uuid,
+                       "802-11-wireless-security.key-mgmt", old[0] or "wpa-psk",
+                       "802-11-wireless-security.psk", old[1]], timeout=15)
+            self._run(["--wait", "45", "connection", "up", "uuid", uuid], timeout=60)
+        return r
+
     def _delete(self, uuids) -> None:
         for u in uuids:
             r = self._run(["connection", "delete", "uuid", u], timeout=15)
@@ -203,12 +238,16 @@ class NmcliWifi(Wifi):
         If this network was saved already (e.g. with an old password), nmcli
         updates it with the new password."""
         before = set(self.wifi_profiles())
-        args = ["--wait", "45", "device", "wifi", "connect", ssid]
-        if password:
-            args += ["password", password]
-        if hidden:
-            args += ["hidden", "yes"]
-        r = self._run(args, timeout=60)
+        existing = self._profile_for(ssid, before)
+        if existing:
+            r = self._rejoin(existing, password)
+        else:
+            args = ["--wait", "45", "device", "wifi", "connect", ssid]
+            if password:
+                args += ["password", password]
+            if hidden:
+                args += ["hidden", "yes"]
+            r = self._run(args, timeout=60)
         if r is not None and r.returncode == 0:
             keep = self.active_profile()
             if keep:

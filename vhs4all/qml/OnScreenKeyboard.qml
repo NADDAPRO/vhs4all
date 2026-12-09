@@ -138,7 +138,7 @@ Rectangle {
     }
     Text {
         anchors { top: field.bottom; right: field.right; topMargin: 8 * theme.u }
-        text: root.text.length + (root.text.length === 1 ? " letter" : " letters")
+        text: root.text.length + (root.text.length === 1 ? " character" : " characters")
         color: theme.dim; font.pixelSize: 32 * theme.u; font.family: theme.font
     }
 

@@ -92,29 +92,50 @@ def test_unlock_code_config(tmp_path):
 
 
 class _FakeNmcli:
-    """Stands in for nmcli: saved profiles, the active one, and a join that
-    succeeds only with the right password."""
-    def __init__(self, saved, active, good_password="right"):
-        self.saved = dict(saved)          # uuid -> ssid
+    """Stands in for nmcli: saved profiles {uuid: ssid}, the active one, and a
+    join that succeeds only with the right password. Profiles saved by Pi Imager
+    have no key-mgmt, which `device wifi connect` can't update (like real nmcli)."""
+    def __init__(self, saved, active, good_password="right", imager=()):
+        self.saved = dict(saved)
+        self.psk = {u: self_pw for u, self_pw in ((u, "right") for u in saved)}
+        self.km = {u: ("" if u in imager else "wpa-psk") for u in saved}
         self.active = active
         self.good = good_password
 
     def run(self, args, timeout=0):
         from subprocess import CompletedProcess
         ok = lambda out="": CompletedProcess(args, 0, out, "")
-        if args[:2] == ["-t", "-f"] and "connection" in args:
+        fail = lambda err: CompletedProcess(args, 4, "", err)
+        if args[:3] == ["-t", "-f", "UUID,TYPE"]:
             uuids = [self.active] if "--active" in args else list(self.saved)
             return ok("".join(f"{u}:802-11-wireless\n" for u in uuids if u))
+        if args[:2] == ["-g", "802-11-wireless.ssid"]:
+            return ok(self.saved[args[-1]] + "\n")
+        if args[:2] == ["-s", "-g"]:
+            u = args[-1]
+            return ok(f"{self.km[u]}\n{self.psk[u]}\n")
         if args[:2] == ["connection", "delete"]:
             self.saved.pop(args[3], None)
+            return ok()
+        if args[:2] == ["connection", "modify"]:
+            u = args[3]
+            self.km[u], self.psk[u] = args[5], args[7]
+            return ok()
+        if "up" in args:
+            u = args[-1]
+            if self.psk[u] != self.good:
+                return fail("Error: Secrets were required, but not provided.")
+            self.active = u
             return ok()
         if "connect" in args:
             ssid = args[args.index("connect") + 1]
             pw = args[args.index("password") + 1] if "password" in args else ""
-            uuid = next((u for u, s in self.saved.items() if s == ssid), f"new-{ssid}")
-            self.saved[uuid] = ssid           # nmcli saves the profile even when the join fails
+            uuid = next((u for u, s_ in self.saved.items() if s_ == ssid), f"new-{ssid}")
+            if self.km.get(uuid, "x") == "":
+                return fail("Error: 802-11-wireless-security.key-mgmt: property is missing.")
+            self.saved[uuid], self.psk[uuid], self.km[uuid] = ssid, pw, "wpa-psk"
             if pw != self.good:
-                return CompletedProcess(args, 4, "", "Error: Secrets were required, but not provided.")
+                return fail("Error: Secrets were required, but not provided.")
             self.active = uuid
             return ok()
         raise AssertionError(args)
@@ -139,7 +160,14 @@ def test_failed_join_keeps_old_network_and_drops_attempt():
     assert fake.saved == {"u-home": "Home"}
 
 
-def test_new_password_for_current_network_keeps_one_profile():
-    fake = _FakeNmcli({"u-home": "Home", "u-old": "OldPlace"}, active="u-home")
+def test_retype_password_of_imager_network():
+    # The first network, saved by Pi Imager, has no key-mgmt: still works.
+    fake = _FakeNmcli({"u-home": "Home", "u-old": "OldPlace"}, active="u-home", imager={"u-home"})
     assert _nm(fake).connect("Home", "right").ok
     assert fake.saved == {"u-home": "Home"}
+
+
+def test_wrong_new_password_keeps_the_old_one():
+    fake = _FakeNmcli({"u-home": "Home"}, active="u-home", imager={"u-home"})
+    assert not _nm(fake).connect("Home", "wrong").ok
+    assert fake.psk["u-home"] == "right" and fake.saved == {"u-home": "Home"}

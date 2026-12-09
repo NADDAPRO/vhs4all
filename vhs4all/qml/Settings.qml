@@ -263,7 +263,7 @@ Rectangle {
                 anchors.top: wifiNow.bottom; anchors.topMargin: 8 * theme.u
                 width: parent.width; wrapMode: Text.WordWrap
                 visible: backend.wifiMock
-                text: "Test mode: these are pretend networks. Any password of 8 or more letters works."
+                text: "Test mode: these are pretend networks. Any password of 8 or more characters works."
                 color: theme.dim; font.pixelSize: 34 * theme.u; font.family: theme.font
             }
             SettingsList {
