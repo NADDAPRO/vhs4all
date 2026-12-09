@@ -167,6 +167,10 @@ class Backend(QObject):
             return chosen
         return max(2, self.cfg.slideshow_seconds)
 
+    @Property(int, constant=True)
+    def slideDefault(self):
+        return max(2, self.cfg.slideshow_seconds)
+
     @Slot(int)
     def setSlideSeconds(self, seconds: int):
         if 2 <= seconds <= 300:

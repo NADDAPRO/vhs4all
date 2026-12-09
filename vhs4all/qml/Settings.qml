@@ -119,9 +119,11 @@ Rectangle {
     // --- Slideshow -------------------------------------------------------------------
     readonly property var slideRows: {
         var rows = []
-        for (var s = 5; s <= 60; s += 5)
-            rows.push({ seconds: s, title: s + " seconds", detail: "",
-                        mark: s === backend.slideSeconds ? "✓" : "" })
+        var secs = [5, 8, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+        for (var i = 0; i < secs.length; i++)
+            rows.push({ seconds: secs[i], detail: "",
+                        title: secs[i] + " seconds" + (secs[i] === backend.slideDefault ? " (default)" : ""),
+                        mark: secs[i] === backend.slideSeconds ? "✓" : "" })
         return rows
     }
 
@@ -200,17 +202,30 @@ Rectangle {
         color: theme.dim; font.pixelSize: 36 * theme.u; font.family: theme.font
     }
 
-    Column {
+    // The menu shows 6 pages at a time; small arrows say there are more above or below.
+    readonly property int menuRows: 6
+    Text {
+        anchors { bottom: menu.top; horizontalCenter: menu.horizontalCenter; bottomMargin: 2 * theme.u }
+        text: "▲"; color: theme.dim; font.pixelSize: 34 * theme.u; font.family: theme.font
+        visible: !menu.atYBeginning
+    }
+    ListView {
         id: menu
-        anchors { top: header.bottom; left: parent.left; topMargin: 40 * theme.u; leftMargin: 90 * theme.u }
+        anchors { top: header.bottom; left: parent.left; topMargin: 64 * theme.u; leftMargin: 90 * theme.u }
         width: 540 * theme.u
-        spacing: 18 * theme.u
-        Repeater {
-            model: root.pages
+        spacing: 14 * theme.u
+        readonly property real rowH: 110 * theme.u
+        height: root.menuRows * rowH + (root.menuRows - 1) * spacing
+        clip: true; interactive: false
+        model: root.pages
+        currentIndex: root.section
+        onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+        highlightMoveDuration: 0
+        delegate:
             Rectangle {
                 readonly property bool cur: index === root.section
                 readonly property bool sel: cur && !root.inPage
-                width: menu.width; height: 120 * theme.u; radius: 24 * theme.u
+                width: menu.width; height: menu.rowH; radius: 24 * theme.u
                 color: sel ? theme.highlight : (cur ? "#2b4566" : theme.tile)
                 border.color: sel ? "white" : "transparent"; border.width: 8 * theme.u
                 Rectangle {   // "this page is open" bar while the remote is on the page
@@ -232,7 +247,11 @@ Rectangle {
                     }
                 }
             }
-        }
+    }
+    Text {
+        anchors { top: menu.bottom; horizontalCenter: menu.horizontalCenter; topMargin: 2 * theme.u }
+        text: "▼"; color: theme.dim; font.pixelSize: 34 * theme.u; font.family: theme.font
+        visible: !menu.atYEnd
     }
 
     Rectangle {
@@ -378,9 +397,11 @@ Rectangle {
                           topMargin: 24 * theme.u }
                 active: root.inPage && root.page === "slides"
                 model: root.slideRows
-                function pick(sec) {
-                    var i = Math.round(sec / 5) - 1
-                    first(); move(Math.max(0, Math.min(root.slideRows.length - 1, i)))
+                function pick(sec) {   // start on the current choice (or the nearest one)
+                    var best = 0
+                    for (var i = 1; i < root.slideRows.length; i++)
+                        if (Math.abs(root.slideRows[i].seconds - sec) < Math.abs(root.slideRows[best].seconds - sec)) best = i
+                    first(); move(best)
                 }
             }
         }
