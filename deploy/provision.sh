@@ -200,6 +200,8 @@ install -D -m 644 "$REPO/deploy/fail2ban/jail-vhs4all.local" /etc/fail2ban/jail.
 install -D -m 644 "$REPO/deploy/fail2ban/fail2ban-vhs4all.local" /etc/fail2ban/fail2ban.d/vhs4all.local
 systemctl enable fail2ban >/dev/null 2>&1
 systemctl restart fail2ban
+# Left over from the package's first start, before our settings: never written again.
+rm -f /var/lib/fail2ban/fail2ban.sqlite3 /var/log/fail2ban.log
 for i in 1 2 3 4 5 6 7 8 9 10; do fail2ban-client ping >/dev/null 2>&1 && break; sleep 1; done
 fail2ban-client status sshd >/dev/null 2>&1 && echo "fail2ban watching SSH: 5 tries / 10 min -> 1 h block" \
   || echo "!! fail2ban did not start: journalctl -u fail2ban" >&2
