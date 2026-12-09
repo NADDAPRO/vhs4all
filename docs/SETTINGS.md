@@ -46,6 +46,11 @@ Movies or Photos folder, otherwise the first drive under `/media`, `/run/media` 
 does, and keeps looking while none is plugged in. Picking a folder (or typing one) pins it;
 the choice is saved in the state folder (`settings.json`) and survives restarts.
 
+**Restart**: *Restart Home Movies* (the app quits and the kiosk service starts it again in a
+few seconds) or *Restart the whole Pi* (`systemctl reboot`; logind allows it for the user on the
+TV, so no extra permission). Both ask "OK to restart, BACK to cancel" first. In the dev VM the
+device restart is only pretended.
+
 ## In the dev VM
 
 Wi-Fi is pretend ("test mode") unless the VM has a real Wi-Fi adapter, so Settings can never

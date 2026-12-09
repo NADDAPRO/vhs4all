@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import random
+import subprocess
 import sys
 import threading
 import time
@@ -493,6 +494,34 @@ class Backend(QObject):
     def shutdown(self):
         if self._playing:
             self.player.stop()
+
+    # --- Settings > Restart -------------------------------------------------
+    @Slot()
+    def restartApp(self):
+        """Quit with a non-zero code: on the Pi the kiosk service starts the app
+        again within a few seconds (Restart=always). In the dev VM it just quits."""
+        log.warning("Restart app requested from Settings")
+        self.shutdown()
+        QTimer.singleShot(300, lambda: QGuiApplication.exit(75))
+
+    @Slot(result="QVariantMap")
+    def restartDevice(self):
+        """Reboot the Pi. logind lets the user of the active seat (the kiosk on
+        the TV) reboot without a password, so no extra permission is needed."""
+        log.warning("Restart device requested from Settings")
+        if self.cfg.tv_backend == "mock":     # dev VM: never reboot the developer's machine
+            return {"ok": False, "message": "Not on the Pi: the device restart is only pretended here."}
+        try:
+            r = subprocess.run(["systemctl", "reboot"], capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return {"ok": False, "message": f"Could not restart: {e}"}
+        if r.returncode != 0:
+            log.error("systemctl reboot failed: %s", r.stderr.strip())
+            return {"ok": False, "message": "Could not restart the Pi.
+Unplug it for 10 seconds instead."}
+        self.shutdown()
+        return {"ok": True, "message": "Restarting…
+Home Movies will be back in about a minute."}
 
 
 def main(argv: list[str] | None = None) -> int:

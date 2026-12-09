@@ -25,6 +25,7 @@ Raspberry Pi 5 bring-up, HDMI-CEC input switching and a scripted OS build come n
   or a folder you pick or type; remembered in `state/settings.json`.
 - Remote only (arrows, OK, Back). Back steps out; Settings closes itself after 5 minutes idle.
 - Change the sequence with `[settings] unlock_code` in `config.toml` (4+ of up/down/left/right/ok).
+- **Restart**: restart Home Movies, or the whole Pi (asks to confirm first).
 - **Not on the TV, SSH only:** package updates, logs, restarts. `python3 -m vhs4all.diagnostics`
   prints the Status page over SSH, including whether the screen is still answering and whether
   a movie is playing. Updates must never restart the kiosk on their own.

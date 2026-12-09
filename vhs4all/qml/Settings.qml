@@ -1,7 +1,7 @@
 import QtQuick
 
 // Hidden settings for family or staff (reached with the secret button sequence
-// on the Home screen). Left: the four pages. Right: the page.
+// on the Home screen). Left: the pages. Right: the page.
 // Remote only: arrows, OK, BACK. BACK always goes one step out; from the menu it
 // leaves Settings. Leaves by itself after 5 minutes without a button press.
 Rectangle {
@@ -12,7 +12,8 @@ Rectangle {
 
     property int section: 0              // index into pages
     property bool inPage: false          // the remote is on the page, not the menu
-    property string overlay: ""          // "", "keyboard", "busy", "result"
+    property string overlay: ""          // "", "keyboard", "busy", "result", "confirm"
+    property string confirmKind: ""      // "app" or "device" while overlay === "confirm"
     property string busyText: ""
     property string resultText: ""
     property bool resultOk: true
@@ -24,6 +25,7 @@ Rectangle {
         { key: "status", title: "Status", icon: "ℹ️" },
         { key: "wifi",   title: "Wi-Fi", icon: "📶" },
         { key: "drive",  title: "Movie drive", icon: "💾" },
+        { key: "restart", title: "Restart", icon: "🔄" },
         { key: "leave",  title: "Leave settings", icon: "🏠" }
     ]
     readonly property string page: pages[section].key
@@ -44,6 +46,7 @@ Rectangle {
         if (page === "status") statusList.first()
         else if (page === "wifi") wifiList.first()
         else if (page === "drive") driveList.first()
+        else if (page === "restart") restartList.first()
     }
 
     // --- Wi-Fi ---------------------------------------------------------------
@@ -92,11 +95,36 @@ Rectangle {
         }
     }
 
+    // --- Restart -----------------------------------------------------------------
+    readonly property var restartRows: [
+        { kind: "app", title: "Restart Home Movies",
+          detail: "If the screen or sound acts up. Back in about 10 seconds." },
+        { kind: "device", title: "Restart the whole Pi",
+          detail: "If restarting Home Movies didn't help. Back in about a minute." }
+    ]
+
+    function restartOk() {
+        var r = restartRows[restartList.currentIndex]
+        if (r) { confirmKind = r.kind; overlay = "confirm" }
+    }
+
+    function confirmed() {
+        if (confirmKind === "app") {
+            busyText = "Restarting Home Movies…"; overlay = "busy"
+            backend.restartApp()
+        } else {
+            var res = backend.restartDevice()
+            if (res.ok) { busyText = res.message; overlay = "busy" }
+            else showResult(false, res.message)
+        }
+    }
+
     // --- Keys --------------------------------------------------------------------
     function handle(a, typed) {
         idle.restart()
         if (overlay === "result") { overlay = ""; return }
         if (overlay === "busy") return
+        if (overlay === "confirm") { if (a === "ok") confirmed(); else if (a !== "") overlay = ""; return }
         if (overlay === "keyboard") { kb.handle(a, typed); return }
         if (a === "") return
         if (!inPage) {
@@ -107,13 +135,15 @@ Rectangle {
             return
         }
         if (a === "back" || a === "left") { inPage = false; return }
-        var list = page === "status" ? statusList : (page === "wifi" ? wifiList : driveList)
+        var list = page === "status" ? statusList : (page === "wifi" ? wifiList
+                 : (page === "drive" ? driveList : restartList))
         if (a === "up") list.move(-1)
         else if (a === "down") list.move(1)
         else if (a === "ok") {
             if (page === "status") backend.refreshDiagnostics()
             else if (page === "wifi") wifiOk()
             else if (page === "drive") driveOk()
+            else if (page === "restart") restartOk()
         }
     }
 
@@ -276,6 +306,18 @@ Rectangle {
             }
         }
 
+        // Restart ------------------------------------------------------------------------
+        Item {
+            anchors.fill: parent; anchors.margins: 30 * theme.u
+            visible: root.page === "restart"
+            SettingsList {
+                id: restartList; theme: root.theme
+                anchors.fill: parent
+                active: root.inPage && root.page === "restart"
+                model: root.restartRows
+            }
+        }
+
         // Leave ----------------------------------------------------------------------------
         Column {
             anchors.centerIn: parent; width: parent.width * 0.8
@@ -329,24 +371,27 @@ Rectangle {
 
     Rectangle {
         anchors.fill: parent; color: "#d0000000"
-        visible: root.overlay === "busy" || root.overlay === "result"
+        visible: root.overlay === "busy" || root.overlay === "result" || root.overlay === "confirm"
         Rectangle {
             anchors.centerIn: parent
             width: parent.width * 0.7; height: msgText.implicitHeight + 200 * theme.u
             radius: 30 * theme.u
-            color: root.overlay === "busy" ? theme.tile : (root.resultOk ? "#1f5135" : "#7a1f1f")
+            color: root.overlay === "busy" || root.overlay === "confirm" ? theme.tile : (root.resultOk ? "#1f5135" : "#7a1f1f")
             border.color: "white"; border.width: 6 * theme.u
             Text {
                 id: msgText
                 anchors { centerIn: parent; verticalCenterOffset: -20 * theme.u }
                 width: parent.width - 120 * theme.u
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                text: root.overlay === "busy" ? root.busyText : root.resultText
+                text: root.overlay === "busy" ? root.busyText
+                      : root.overlay === "confirm" ? (root.confirmKind === "app" ? "Restart Home Movies?" : "Restart the whole Pi?")
+                      : root.resultText
                 color: "white"; font.pixelSize: 56 * theme.u; font.family: theme.font
             }
             Text {
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 30 * theme.u }
-                text: root.overlay === "busy" ? "Please wait" : "Press any button"
+                text: root.overlay === "busy" ? "Please wait"
+                      : root.overlay === "confirm" ? "OK  to restart        BACK  to cancel" : "Press any button"
                 color: theme.dim; font.pixelSize: 36 * theme.u; font.family: theme.font
             }
         }
