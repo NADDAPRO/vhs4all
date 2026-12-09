@@ -135,7 +135,7 @@ class NmcliWifi(Wifi):
     def status(self) -> WifiStatus:
         dev, state = self._device()
         if not dev:
-            return WifiStatus(False, False, note="No Wi-Fi adapter found.")
+            return WifiStatus(False, False, note="Wi-Fi is not responding. If this stays, unplug the device for 10 seconds.")
         if state.startswith("unavailable"):
             return WifiStatus(False, False, device=dev, note="Wi-Fi is switched off.")
         for n in self._list(rescan=False):
