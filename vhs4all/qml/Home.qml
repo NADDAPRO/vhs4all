@@ -29,6 +29,29 @@ Item {
         Timer { interval: 10000; running: true; repeat: true; onTriggered: clock.refresh() }
     }
 
+    // Status strip: small, top right, for phone help ("what does the top corner say?").
+    Row {
+        anchors { top: parent.top; right: parent.right; topMargin: 22 * theme.u; rightMargin: 34 * theme.u }
+        spacing: 40 * theme.u
+        Repeater {
+            model: backend.homeStatus
+            Row {
+                spacing: 12 * theme.u
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 20 * theme.u; height: width; radius: width / 2
+                    color: modelData.state === "ok" ? theme.good : (modelData.state === "bad" ? theme.bad : theme.dim)
+                }
+                Text {
+                    text: modelData.label + "  " + modelData.text
+                    color: modelData.state === "bad" ? theme.bad : theme.dim
+                    font.pixelSize: 30 * theme.u; font.family: theme.font
+                    font.bold: modelData.state === "bad"
+                }
+            }
+        }
+    }
+
     Row {
         anchors.centerIn: parent
         spacing: 70 * theme.u

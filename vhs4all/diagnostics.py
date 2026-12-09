@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import platform
+import random
 import shutil
 import socket
 import subprocess
@@ -130,6 +131,56 @@ def internet_ok(host: str = "1.1.1.1", port: int = 443, timeout: float = 3) -> b
             return True
     except OSError:
         return False
+
+
+VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".mov", ".avi"}
+
+
+def drive_check(folders, rng=random) -> str:
+    """"ok", "missing" or "error". Lists the movie/photo folders and reads 64 KB
+    from a random spot in a random movie, so a drive that is going flaky (read
+    errors, vanished files) shows up, not just one that is unplugged. The random
+    spot keeps the answer from coming out of the page cache."""
+    folders = [Path(f) for f in folders]
+    present = [f for f in folders if f.is_dir()]
+    if not present:
+        return "missing"
+    try:
+        files = []
+        for f in present:
+            files += [p for p in f.rglob("*") if p.suffix.lower() in VIDEO_EXT or p.suffix.lower() in
+                      {".jpg", ".jpeg", ".png"}]
+            if len(files) > 2000:
+                break
+        if not files:
+            return "ok"                 # an empty drive reads fine; the library screen says "no movies"
+        p = rng.choice(files)
+        size = p.stat().st_size
+        with open(p, "rb") as fh:
+            fh.seek(rng.randrange(max(1, size - 65536)) if size > 65536 else 0)
+            fh.read(65536)
+        return "ok"
+    except OSError:
+        return "error"
+
+
+def status_rows(st: dict) -> list[dict]:
+    """The Home screen strip, in words that can be read out over the phone.
+    state: "ok", "bad" or "" (not checked yet). "Remote help" only once
+    Tailscale is installed."""
+    def row(label, ok, good, bad):
+        if ok is None:
+            return {"label": label, "text": "…", "state": ""}
+        return {"label": label, "text": good if ok else bad, "state": "ok" if ok else "bad"}
+    drive = st.get("drive")
+    rows = [row("Wi-Fi", st.get("wifi"), "OK", "Off"),
+            row("Internet", st.get("internet"), "OK", "No"),
+            {"label": "Movie drive", "state": "" if drive is None else ("ok" if drive == "ok" else "bad"),
+             "text": {None: "…", "ok": "OK", "missing": "Not found", "error": "Read error",
+                      "stuck": "Not responding"}.get(drive, "?")}]
+    if st.get("remote") is not None:
+        rows.append(row("Remote help", st.get("remote"), "OK", "Off"))
+    return rows
 
 
 def dns_ok(name: str = "example.com") -> bool:

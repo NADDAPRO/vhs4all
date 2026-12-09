@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import random
+import shutil
 import subprocess
 import sys
 import threading
@@ -20,6 +21,7 @@ from . import __version__, diagnostics
 from . import config as config_mod
 from .chapters import chapter_at, fmt_time
 from .library import Movie, scan_movies, scan_photos
+from .diagnostics import status_rows
 from .media import Prefs, auto_root, describe, find_media_folders
 from .player import MpvPlayer, PlaybackResult
 from .resume import ResumeStore
@@ -46,6 +48,7 @@ class Backend(QObject):
     wifiResult = Signal(bool, str)
     mediaChanged = Signal()
     tvChanged = Signal()
+    statusChanged = Signal()
 
     def __init__(self, cfg: config_mod.Config):
         super().__init__()
@@ -96,6 +99,14 @@ class Backend(QObject):
         self._drive_timer = QTimer(self, interval=5000, timeout=self._poll_drive)
         self.rescan()
         self._drive_timer.start()
+
+        # Home screen status strip (Wi-Fi, Internet, movie drive): something to
+        # read out over the phone. Checked every minute, never during a movie.
+        self._status = {"wifi": None, "internet": None, "drive": None, "remote": None}
+        self._status_started = 0.0          # when the running check began; 0 = none running
+        self._status_timer = QTimer(self, interval=60000, timeout=self.refreshStatus)
+        self._status_timer.start()
+        QTimer.singleShot(3000, self.refreshStatus)
 
     # --- properties for QML ---------------------------------------------
 
@@ -159,6 +170,46 @@ class Backend(QObject):
     @Slot(str)
     def setScreen(self, name: str):
         self._screen = name
+        if name == "home":
+            self.refreshStatus()
+
+    # --- Home screen status strip ------------------------------------------
+    @Property("QVariantList", notify=statusChanged)
+    def homeStatus(self):
+        return status_rows(self._status)
+
+    @Slot()
+    def refreshStatus(self):
+        if self._playing is not None:
+            return
+        if self._status_started:
+            # A dead USB drive can hang a read for good; say so instead of waiting.
+            if time.time() - self._status_started > 30 and self._status["drive"] != "stuck":
+                self._status["drive"] = "stuck"
+                self.statusChanged.emit()
+            return
+        self._status_started = time.time()
+        folders = (self.cfg.movies_dir, self.cfg.photos_dir)
+        installed = shutil.which("tailscale") is not None
+
+        def check():
+            try:
+                wifi = bool(self.wifi.status().connected)
+            except Exception:
+                wifi = False
+            return {"wifi": wifi,
+                    "internet": diagnostics.internet_ok(),
+                    "remote": (diagnostics.tailscale()[1] == "ok") if installed else None,
+                    "drive": diagnostics.drive_check(folders)}
+        self._bg(check, self._status_done)
+
+    def _status_done(self, result):
+        self._status_started = 0.0
+        if not isinstance(result, Exception) and result != self._status:
+            if result["drive"] == "error":
+                log.warning("Movie drive check: read error")
+            self._status = result
+            self.statusChanged.emit()
 
     def _bg(self, fn, done):
         """Run fn() on a worker thread, then done(result) back on the UI thread."""
