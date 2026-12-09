@@ -1,0 +1,16 @@
+# VHS4all: slow down password guessing on SSH (the player may sit on a shared Wi-Fi).
+# 5 failed logins within 10 minutes -> that address is blocked for 1 hour.
+# Tailscale and the Pi itself are never blocked, so the family can't lock itself out
+# from outside; a wrong password typed at home just means waiting an hour (or use Tailscale).
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10 fd7a:115c:a1e0::/48
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+backend  = systemd
+banaction = nftables-multiport
+banaction_allports = nftables-allports
+
+[sshd]
+enabled = true
+mode    = aggressive

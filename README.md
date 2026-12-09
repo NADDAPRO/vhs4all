@@ -7,9 +7,28 @@ Back** on a simple remote. It boots straight into a few giant tiles, survives po
 
 ![Home screen](docs/screens/home.png)
 
-Status: early (v0.2.0). Working on Debian 13 (x86 VM): the menu, playback with resume, events
-(chapters) inside tapes, the photo slideshow, and a **hidden Settings screen** (below).
-Raspberry Pi 5 bring-up, HDMI-CEC input switching and a scripted OS build come next.
+Status: early (v0.2.0). The menu, playback with resume, events (chapters) inside tapes, the photo
+slideshow and a **hidden Settings screen** (below) work on Debian 13 (x86 VM) and boot as a kiosk on
+a Raspberry Pi 5 (Pi OS Lite 64-bit, trixie).
+
+## Build a Pi player
+
+Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager (set a user, Wi-Fi and SSH there),
+plug the Pi into the TV, then over SSH:
+
+```bash
+sudo apt-get install -y git
+git clone https://github.com/NADDAPRO/vhs4all.git && cd vhs4all
+sudo deploy/provision.sh --sample-media     # first time: reboot afterwards (HDMI setting)
+sudo reboot
+```
+
+`deploy/provision.sh` holds every change made to the OS, and is safe to re-run: after a `git pull`
+it just updates `/opt/vhs4all` and restarts the kiosk. It installs the packages, creates a locked
+`vhs` user that runs the app, writes `/etc/vhs4all/config.toml` (only if missing), keeps HDMI
+forced on at 1080p60 so a TV re-handshake can't take the screen away, and enables
+`vhs4all-kiosk.service` (cage on tty1). Movies go in `/media/vhs4all` (`--sample-media` puts fake
+ones there). Logs: `journalctl -u vhs4all-kiosk -f`.
 
 ## Hidden Settings screen (for family/staff)
 
@@ -79,7 +98,7 @@ config/
   config.example.toml
   mpv/          mpv.conf, input.conf (remote keys during playback), scripts/vhs4all.lua ("Paused", event names, Up/Down)
 scripts/        dev-setup-debian.sh, run-kiosk.sh
-deploy/         vhs4all-kiosk.service (draft systemd unit: boot to cage on tty1),
+deploy/         provision.sh (builds a Pi), vhs4all-kiosk.service (cage on tty1), kiosk-session.sh (sets 1080p60, starts app),
                 polkit rule for Wi-Fi changes, needrestart rule (updates never restart the kiosk)
 tools/          make_sample_media.sh, make_thumbnails.py, import_chapters.py (run on the PC)
 tests/          pytest for library + resume rules

@@ -1,0 +1,22 @@
+# The TV's own remote, as the Pi receives it over HDMI-CEC.
+# The kernel turns CEC button presses into key presses; its stock map sends
+# KEY_OK / KEY_EXIT for OK and Back, which the app (Qt) doesn't recognise, so map
+# them to Enter / Esc like a keyboard. Only the buttons the app uses are listed:
+# every other button on the TV remote does nothing on the Pi.
+# Installed to /etc/rc_keymaps and loaded for every CEC adapter by deploy/provision.sh.
+[[protocols]]
+name = "vhs4all-cec"
+protocol = "cec"
+[protocols.scancodes]
+0x00 = "KEY_ENTER"       # Select / OK
+0x2b = "KEY_ENTER"       # Enter
+0x01 = "KEY_UP"
+0x02 = "KEY_DOWN"
+0x03 = "KEY_LEFT"
+0x04 = "KEY_RIGHT"
+0x0d = "KEY_ESC"         # Back / Return / Exit
+0x09 = "KEY_ESC"         # Root menu (some remotes call it Menu or Home)
+0x44 = "KEY_PLAYPAUSE"   # Play
+0x46 = "KEY_PLAYPAUSE"   # Pause
+0x61 = "KEY_PLAYPAUSE"   # Play/Pause function
+0x45 = "KEY_STOPCD"      # Stop

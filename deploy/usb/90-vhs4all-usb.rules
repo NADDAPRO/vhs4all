@@ -1,0 +1,4 @@
+# Movie drive: mount any USB disk with a filesystem (exFAT, FAT32, NTFS, ext4) at
+# /media/vhs4all, read-only. See vhs4all-usb-mount.sh.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", \
+  RUN+="/usr/local/lib/vhs4all/vhs4all-usb-mount.sh %k"
