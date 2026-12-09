@@ -197,7 +197,8 @@ fi
 #   apt-daily / apt-daily-upgrade: re-download ~150 MB of package lists; nothing installs
 #     updates automatically here anyway (updates are done on purpose, with this script).
 #   man-db: rebuilds the manual-page index nobody reads on a TV box.
-#   rpi-zram-writeback: copies idle swapped-out memory to a file on the card.
+# Swap stays zram (compressed RAM) only: Pi OS's default "zram+file" also copies idle
+# swapped-out memory to /var/swap on the card (rpi-zram-writeback). Applies from next boot.
 step "SD card wear"
 install -d /etc/systemd/journald.conf.d
 cat > /etc/systemd/journald.conf.d/60-vhs4all.conf <<'EOF'
@@ -207,7 +208,15 @@ Storage=volatile
 RuntimeMaxUse=64M
 EOF
 systemctl restart systemd-journald.service
-for t in apt-daily.timer apt-daily-upgrade.timer man-db.timer rpi-zram-writeback.timer; do
+if [ -d /etc/rpi ]; then
+  install -d /etc/rpi/swap.conf.d
+  cat > /etc/rpi/swap.conf.d/60-vhs4all.conf <<'EOF'
+# VHS4all: swap in RAM only, never written to the SD card.
+[Main]
+Mechanism=zram
+EOF
+fi
+for t in apt-daily.timer apt-daily-upgrade.timer man-db.timer; do
   if systemctl list-unit-files "$t" >/dev/null 2>&1 && systemctl is-enabled -q "$t" 2>/dev/null; then
     systemctl disable --now "$t" >/dev/null 2>&1 && echo "disabled $t"
   fi
