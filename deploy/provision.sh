@@ -190,6 +190,30 @@ if [ -f "$REPO/deploy/50-vhs4all-networkmanager.rules" ]; then
   echo "installed polkit rule"
 fi
 
+# --- Go easy on the SD card --------------------------------------------------------------
+# Already true on Pi OS: / is mounted noatime, /tmp is RAM, swap is zram (RAM), and the
+# journal is kept in RAM (Storage=volatile). Our drop-in makes the journal setting ours and
+# caps it. Background jobs that only rewrite files on the card are switched off:
+#   apt-daily / apt-daily-upgrade: re-download ~150 MB of package lists; nothing installs
+#     updates automatically here anyway (updates are done on purpose, with this script).
+#   man-db: rebuilds the manual-page index nobody reads on a TV box.
+#   rpi-zram-writeback: copies idle swapped-out memory to a file on the card.
+step "SD card wear"
+install -d /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/60-vhs4all.conf <<'EOF'
+# VHS4all: logs in RAM only (lost on reboot), at most 64 MB.
+[Journal]
+Storage=volatile
+RuntimeMaxUse=64M
+EOF
+systemctl restart systemd-journald.service
+for t in apt-daily.timer apt-daily-upgrade.timer man-db.timer rpi-zram-writeback.timer; do
+  if systemctl list-unit-files "$t" >/dev/null 2>&1 && systemctl is-enabled -q "$t" 2>/dev/null; then
+    systemctl disable --now "$t" >/dev/null 2>&1 && echo "disabled $t"
+  fi
+done
+echo "journal in RAM (64 MB max); no background rewrites of the card"
+
 # --- Movie drive: plug in a USB drive and it appears ------------------------------------
 # udev mounts the first USB drive read-only at $MEDIA_DIR (the app's media folder); pulling
 # it out unmounts it. Whatever is in $MEDIA_DIR on the SD card (e.g. --sample-media) is
