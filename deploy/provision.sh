@@ -188,6 +188,28 @@ if [ -f "$REPO/deploy/50-vhs4all-networkmanager.rules" ]; then
   echo "installed polkit rule"
 fi
 
+# --- Outside access: Tailscale ---------------------------------------------------------
+# Lets the family reach the player from home (SSH, and later screen viewing) without
+# opening anything on the facility's network. Installed from Tailscale's own apt repo.
+# Joining a tailnet is a person's job: run `sudo tailscale up` once and open the link
+# it prints (then, in the admin console, turn off key expiry for this machine).
+step "Outside access (Tailscale)"
+if ! command -v tailscale >/dev/null; then
+  . /etc/os-release
+  curl -fsSL "https://pkgs.tailscale.com/stable/debian/${VERSION_CODENAME}.noarmor.gpg" \
+    -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+  curl -fsSL "https://pkgs.tailscale.com/stable/debian/${VERSION_CODENAME}.tailscale-keyring.list" \
+    -o /etc/apt/sources.list.d/tailscale.list
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale
+fi
+systemctl enable --now tailscaled >/dev/null 2>&1
+if tailscale status >/dev/null 2>&1; then
+  echo "tailscale connected: $(tailscale ip -4 2>/dev/null | head -1)"
+else
+  echo "!! tailscale not logged in yet: run 'sudo tailscale up' and open the link" >&2
+fi
+
 # --- 7. Boot straight into the kiosk ----------------------------------------------
 step "Kiosk service"
 install -m 644 "$REPO/deploy/$SERVICE" "/etc/systemd/system/$SERVICE"
