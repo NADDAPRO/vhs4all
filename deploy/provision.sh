@@ -153,6 +153,11 @@ for unit in sockets.target.wants/pipewire.socket default.target.wants/pipewire.s
 done
 chown -h "$KIOSK_USER:$KIOSK_USER" "$KHOME"/.config/systemd/user/*/*
 echo "PipeWire enabled for $KIOSK_USER only"
+# Already running (re-run): apply full volume now too. The setting covers fresh installs.
+KUID="$(id -u "$KIOSK_USER")"
+if [ -S "/run/user/$KUID/pipewire-0" ]; then
+  sudo -u "$KIOSK_USER" XDG_RUNTIME_DIR="/run/user/$KUID" wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0 || true
+fi
 
 # --- After apt upgrades: never restart the kiosk mid-movie ------------------------
 if [ -f "$REPO/deploy/needrestart-vhs4all.conf" ]; then
