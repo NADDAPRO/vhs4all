@@ -65,7 +65,7 @@ Window {
             if (screen === "settings") {
                 // Teaching remote buttons: the backend reads the remote itself; key presses
                 // are ignored (in the dev VM a keyboard key stands in for a remote button).
-                if (backend.remoteLearning) { if (backend.remoteInfo.mock) backend.remoteTestPress(event.nativeScanCode || event.key); return }
+                if (backend.remoteLearning || backend.remoteWakeLearning) { if (backend.remoteInfo.mock) backend.remoteTestPress(event.nativeScanCode || event.key); return }
                 settings.handle(a, event.text); return
             }
             if (a === "") return

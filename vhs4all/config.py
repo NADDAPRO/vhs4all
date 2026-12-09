@@ -40,6 +40,12 @@ class Config:
     unlock_code: list[str] = field(default_factory=lambda: "up up down down left right left right".split())
     wifi_backend: str = "auto"        # "auto" (NetworkManager if there is a Wi-Fi adapter, else mock), "nmcli", "mock"
     wan_ip_url: str = "https://api.ipify.org"   # "" = don't look up the internet address
+    # IR remotes: ignored while another TV input is showing (needs the HDMI-CEC watcher,
+    # deploy/vhs4all-cec-watch.service; without it they always work). These buttons
+    # switch the TV to this box from any input: "ir:0x800f040d" = green button on a
+    # Windows MCE remote.
+    remote_ir_only_on_screen: bool = True
+    remote_wake_buttons: list[str] = field(default_factory=lambda: ["ir:0x800f040d"])
     source_path: Path | None = None
 
     @property
@@ -151,4 +157,8 @@ def load(path: str | os.PathLike | None = None) -> Config:
         cfg.unlock_code = code
     cfg.wifi_backend = st.get("wifi", cfg.wifi_backend)
     cfg.wan_ip_url = st.get("wan_ip_url", cfg.wan_ip_url)
+    rem = data.get("remote", {})
+    cfg.remote_ir_only_on_screen = bool(rem.get("ir_only_on_screen", cfg.remote_ir_only_on_screen))
+    wake = rem.get("wake_buttons", cfg.remote_wake_buttons)
+    cfg.remote_wake_buttons = [str(w) for w in (wake if isinstance(wake, list) else [wake])]
     return cfg

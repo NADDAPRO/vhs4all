@@ -221,10 +221,11 @@ def test_ignores_the_opening_press_and_hdmi_echoes():
     ln.start(0)
     ln.press("cec", 0x00, 0.3)          # the OK that opened the screen, via the TV
     assert ln.step == 0
-    t = 2.0
-    for i, _ in enumerate(r.ACTIONS):
+    ln.press("ir", 0x445, 2)
+    ln.press("cec", 0x01, 2.2)          # one stray HDMI copy: ignored, not taught
+    t = 4.0
+    for i in range(1, len(r.ACTIONS)):
         ln.press("ir", 0x445 + i, t)
-        ln.press("cec", 0x01 + i, t + 0.2)   # the TV passes the same press on
         t += 2
     assert ln.phase == "test" and all(b.kind == "ir" for b in ln.taught.values())
     ln.press("cec", 0x06, t - 1.8)      # echo of the last one, right as the test starts
@@ -234,3 +235,31 @@ def test_ignores_the_opening_press_and_hdmi_echoes():
         ln.press("ir", ln.taught[a].scancode, t)
         ln.press("cec", 0x01, t + 0.2)
     assert ln.phase == "kept"
+
+
+def test_remote_the_tv_relays_is_not_taught():
+    box = Box()
+    ln = r.Learner(old={}, apply=box.apply, save=box.save)
+    ln.start(0)
+    t = 2.0
+    for i, _ in enumerate(r.ACTIONS):
+        ln.press("ir", 0x445 + i, t)
+        ln.press("cec", 0x01 + i, t + 0.2)
+        t += 2
+    assert ln.phase == "relayed" and box.applied == [] and box.saved is None
+
+
+def test_mute_ir_only(tmp_path):
+    ir = r.Receiver("rc0", "ir", "mceusb", "MCE", Path("/dev/null"))
+    cec = r.Receiver("rc1", "cec", "cec", "cec", Path("/dev/null"))
+    calls = []
+    rem = r.Remote(Prefs(tmp_path), find=lambda: [ir, cec], touched=tmp_path / "t",
+                   apply_one=lambda x, m, muted=False: calls.append((x.rc, muted)) or True)
+    rem.poll()
+    assert calls == []                  # standard buttons, on screen: untouched
+    rem.set_muted(True)
+    assert calls == [("rc0", True)]
+    rem.set_muted(True)
+    assert len(calls) == 1
+    rem.set_muted(False)
+    assert calls[-1] == ("rc0", False)

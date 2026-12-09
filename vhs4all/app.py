@@ -27,6 +27,7 @@ from .diagnostics import status_rows
 from .media import Prefs, auto_root, describe, find_media_folders
 from .player import MpvPlayer, PlaybackResult
 from . import remote as remote_mod
+from . import cecwatch
 from .resume import ResumeStore
 from .tv import make_tv, tv_port_rows
 from .wifi import make_wifi, valid_ssid
@@ -54,6 +55,7 @@ class Backend(QObject):
     statusChanged = Signal()
     slidesChanged = Signal()
     remoteChanged = Signal()
+    remoteWakeDone = Signal(bool, str)
     _remotePress = Signal(str, object)       # listener thread -> GUI thread
 
     def __init__(self, cfg: config_mod.Config):
@@ -114,6 +116,14 @@ class Backend(QObject):
         self._remote_timer = QTimer(self, interval=5000, timeout=self._remote_poll)
         self._remote_poll()
         self._remote_timer.start()
+        # IR only while this box is the TV input on screen (vhs4all/cecwatch.py says which).
+        self._wake_learn = (0.0, 0.0)      # (ignore presses before, give up at) while teaching it
+        self._screen_state: dict = {}
+        self._trust_after = 0.0          # a CEC button proved we're on screen: ignore older "not"
+        if not self.remote_mock:
+            self._listener.start()       # raw presses: the wake button, and proof we're on screen
+            self._screen_timer = QTimer(self, interval=1000, timeout=self._check_screen)
+            self._screen_timer.start()
 
         # Proof of life for SSH checks (python3 -m vhs4all.diagnostics): written from
         # the UI thread, so it stops if the UI ever freezes.
@@ -708,24 +718,71 @@ class Backend(QObject):
         self._learner = self.remote.learner()
         self._learner.start(time.monotonic())
         log.info("Remote: teaching new buttons")
-        if not self.remote_mock:
-            self._listener.start()
+        if self.remote.muted:
+            self.remote.set_muted(False)     # teaching happens on screen
         self._learn_timer.start()
         self.remoteChanged.emit()
 
     @Slot()
     def remoteCancel(self):
+        if self._wake_learn[1]:
+            self._wake_end(False, "Nothing was changed.")
         if self._learner and self._learner.active:
             self._learner.cancel()
             self._learn_end()
 
+    @Property(bool, notify=remoteChanged)
+    def remoteWakeLearning(self):
+        return bool(self._wake_learn[1])
+
     @Slot(int)
     def remoteTestPress(self, code: int):
         """Dev VM only: a keyboard key stands in for a remote button."""
+        if self.remote_mock and code and self._wake_learn[1]:
+            self._wake_pressed("ir", code)
+            return
         if self.remote_mock and code:
             self._remote_pressed("ir", code)
 
+    def _check_screen(self):
+        st = cecwatch.read_state()
+        if st != self._screen_state:
+            self._screen_state = st
+            self.remoteChanged.emit()
+        hidden = (self.cfg.remote_ir_only_on_screen and st.get("on_screen") is False
+                  and float(st.get("time") or 0) > self._trust_after
+                  and not (self._learner and self._learner.active))
+        if hidden != self.remote.muted:
+            self.remote.set_muted(hidden)
+            self.remoteChanged.emit()
+
+    @Property(str, notify=remoteChanged)
+    def tvShowing(self):
+        on = self._screen_state.get("on_screen")
+        if self.remote_mock or not self._screen_state:
+            return ""
+        if self.remote.muted:
+            return "another input (IR remote ignored until this box is back on screen)"
+        return {True: "this box", False: "another input", None: "not known yet"}.get(on, "")
+
     def _remote_pressed(self, kind: str, scancode: int):
+        if kind == "cec" and self.remote.muted:
+            # The TV only passes its remote's buttons to the input it shows: we're on screen.
+            self._trust_after = time.time()
+            self.remote.set_muted(False)
+            self.remoteChanged.emit()
+        if self._wake_learn[1]:
+            self._wake_pressed(kind, int(scancode))
+            return
+        if self.remote.muted and remote_mod.Button(kind, int(scancode)) in self.wake_buttons():
+            log.info("Remote: wake button: switching the TV to this box")
+            self._trust_after = time.time()
+            self.remote.set_muted(False)
+            self._on_cable = False
+            self.onCableChanged.emit()
+            self._bg(self.tv.switch_to_pi, lambda _result: None)
+            self.remoteChanged.emit()
+            return
         ln = self._learner
         if not (ln and ln.active):
             return
@@ -735,6 +792,12 @@ class Backend(QObject):
         self.remoteChanged.emit()
 
     def _learn_tick(self):
+        if self._wake_learn[1]:
+            if time.monotonic() >= self._wake_learn[1]:
+                self._wake_end(False, "No button was pressed for a while.\nNothing was changed.")
+            else:
+                self.remoteChanged.emit()
+            return
         ln = self._learner
         if ln is None:
             self._learn_timer.stop()
@@ -746,8 +809,59 @@ class Backend(QObject):
 
     def _learn_end(self):
         self._learn_timer.stop()
-        self._listener.stop()
         log.info("Remote: teaching ended: %s", self._learner.phase if self._learner else "?")
+        self.remoteChanged.emit()
+
+    # The "go to Home Movies" button: switches the TV to this box from any input.
+    def wake_buttons(self) -> set:
+        found = {b for b in map(remote_mod.parse_button, self.cfg.remote_wake_buttons) if b}
+        taught = remote_mod.parse_button(self.prefs.get("remote_wake") or "")
+        return found | ({taught} if taught else set())
+
+    @Property(str, notify=remoteChanged)
+    def remoteWake(self):
+        b = remote_mod.parse_button(self.prefs.get("remote_wake") or "")
+        return f"taught ({b.kind} 0x{b.scancode:x})" if b else "not taught yet"
+
+    @Property(int, notify=remoteChanged)
+    def remoteWakeSeconds(self):
+        return max(0, int(self._wake_learn[1] - time.monotonic() + 0.999)) if self._wake_learn[1] else 0
+
+    @Slot()
+    def remoteTeachWake(self):
+        if self._learner and self._learner.active:
+            return
+        now = time.monotonic()
+        self._wake_learn = (now + remote_mod.SETTLE, now + remote_mod.STEP_SECONDS)
+        if self.remote.muted:
+            self.remote.set_muted(False)
+        self._learn_timer.start()
+        self.remoteChanged.emit()
+
+    def _wake_pressed(self, kind: str, scancode: int):
+        if self.remote_mock:
+            kind = "ir"
+        if time.monotonic() < self._wake_learn[0] or kind != "ir":
+            return              # the OK that opened this, or the TV passing a button on
+        b = remote_mod.Button(kind, scancode)
+        taken = next((a for a, x in self.remote.mapping.items() if x == b), None)
+        if taken:
+            self._wake_end(False, f"That button is already {remote_mod.LABELS[taken].split()[0]}.\nNothing was changed.")
+            return
+        self.prefs.set("remote_wake", f"{b.kind}:0x{b.scancode:x}")
+        log.info("Remote: wake button taught: %s:0x%x", b.kind, b.scancode)
+        self._wake_end(True, "Saved. From any TV input, that button now brings up Home Movies.")
+
+    def _wake_end(self, ok: bool, message: str):
+        self._wake_learn = (0.0, 0.0)
+        if not (self._learner and self._learner.active):
+            self._learn_timer.stop()
+        self.remoteChanged.emit()
+        self.remoteWakeDone.emit(ok, message)
+
+    @Slot()
+    def remoteForgetWake(self):
+        self.prefs.set("remote_wake", None)
         self.remoteChanged.emit()
 
     @Slot(result="QVariantMap")

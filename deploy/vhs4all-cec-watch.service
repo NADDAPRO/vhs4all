@@ -1,0 +1,27 @@
+# Which TV input is showing? Listens to HDMI-CEC (never sends) and keeps the answer in
+# /run/vhs4all-tv/state.json for the app, which ignores IR remotes while another input
+# is on screen (vhs4all/cecwatch.py). Listening to every CEC message needs CAP_NET_ADMIN,
+# so it runs on its own with only that, as the kiosk user.
+# Installed by deploy/provision.sh.
+[Unit]
+Description=VHS4all: which TV input is showing (HDMI-CEC, listen only)
+After=systemd-udev-settle.service
+
+[Service]
+Type=simple
+User=vhs
+Group=vhs
+SupplementaryGroups=video
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+RuntimeDirectory=vhs4all-tv
+RuntimeDirectoryMode=0755
+Environment=VHS4ALL_CONFIG=/etc/vhs4all/config.toml
+WorkingDirectory=/opt/vhs4all
+ExecStart=/usr/bin/python3 -m vhs4all.cecwatch
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

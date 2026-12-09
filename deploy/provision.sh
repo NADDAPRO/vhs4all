@@ -179,6 +179,13 @@ for rc in /sys/class/rc/rc*; do
     echo "IR receiver ($drv): keymap loaded on $name, all IR protocols on"
   fi
 done
+# Which TV input is showing (listens to HDMI-CEC, never sends): the app ignores IR
+# remotes while another input is on screen, so a remote used for cable can't move the
+# hidden menu. Restarted on every run so it picks up new app code.
+install -m 644 "$REPO/deploy/vhs4all-cec-watch.service" /etc/systemd/system/vhs4all-cec-watch.service
+systemctl daemon-reload
+systemctl enable vhs4all-cec-watch.service >/dev/null 2>&1
+systemctl restart vhs4all-cec-watch.service || echo "!! vhs4all-cec-watch did not start: journalctl -u vhs4all-cec-watch" >&2
 # The usual USB IR receivers (Windows MCE "eHome" boxes) use the kernel's mceusb driver,
 # which loads by itself when one is plugged in. Just say whether this kernel has it.
 modinfo mceusb >/dev/null 2>&1 && echo "USB MCE IR receivers supported (mceusb driver present)" \

@@ -41,7 +41,7 @@ Rectangle {
     }
 
     function leave() {
-        if (backend.remoteLearning) backend.remoteCancel()     // never leave buttons under test on
+        if (backend.remoteLearning || backend.remoteWakeLearning) backend.remoteCancel()  // never leave buttons under test on
         overlay = ""; closed()
     }
 
@@ -130,8 +130,10 @@ Rectangle {
     readonly property var remoteRows: [
         { kind: "teach", title: "Teach the buttons of a remote",
           detail: "Press each button when asked. Nothing changes unless the test after it is passed." },
+        { kind: "wake", title: "Teach the “Go to Home Movies” button",
+          detail: "Now: " + backend.remoteWake + ". Pick a button nothing else uses: on any TV input it switches the TV here." },
         { kind: "standard", title: "Use the standard buttons", mark: backend.remoteInfo.standard ? "✓" : "",
-          detail: "The TV remote's arrows, OK and Back, as when new. The keyboard always works." }
+          detail: "The TV remote's arrows, OK and Back, as when new. Keeps the “Go to Home Movies” button. The keyboard always works." }
     ]
 
     function remoteOk() {
@@ -144,6 +146,13 @@ Rectangle {
             }
             backend.remoteTeach()
             overlay = "learn"
+        } else if (r.kind === "wake") {
+            if (backend.remoteInfo.receivers.length === 0) {
+                showResult(false, "No remote can be heard right now.\nPlug in the IR receiver.")
+                return
+            }
+            backend.remoteTeachWake()
+            overlay = "learnwake"
         } else {
             var res = backend.remoteReset()
             showResult(res.ok, res.message)
@@ -157,6 +166,9 @@ Rectangle {
             showResult(false, "The test wasn't finished, so the old buttons are back.\nNothing was changed.")
         else if (phase === "failed")
             showResult(false, "Those buttons could not be switched on.\nNothing was changed.")
+        else if (phase === "relayed")
+            showResult(false, "This remote already reaches Home Movies through the TV, so it works without teaching.\n"
+                              + "Teaching it would make every press count twice. Nothing was changed.")
         else
             showResult(false, "No button was pressed for a while.\nNothing was changed.")
     }
@@ -200,7 +212,7 @@ Rectangle {
         if (overlay === "busy") return
         if (overlay === "confirm") { if (a === "ok") confirmed(); else if (a !== "") overlay = ""; return }
         if (overlay === "keyboard") { kb.handle(a, typed); return }
-        if (overlay === "learn") return          // the remote's raw buttons go to the backend instead
+        if (overlay === "learn" || overlay === "learnwake") return   // the remote's raw buttons go to the backend instead
         if (a === "") return
         if (!inPage) {
             if (a === "up") section = Math.max(0, section - 1)
@@ -234,7 +246,9 @@ Rectangle {
     Connections {
         target: backend
         function onWifiResult(ok, text) { root.showResult(ok, text) }
+        function onRemoteWakeDone(ok, text) { if (root.overlay === "learnwake") root.showResult(ok, text) }
         function onRemoteChanged() {
+            if (root.overlay === "learnwake") idle.restart()
             if (root.overlay !== "learn") return
             idle.restart()
             if (!backend.remoteLearning) root.remoteDone(backend.remoteLearn.phase)
@@ -447,9 +461,10 @@ Rectangle {
                 id: remoteHeard
                 anchors.top: remoteNow.bottom; anchors.topMargin: 8 * theme.u
                 width: parent.width; wrapMode: Text.WordWrap
-                text: backend.remoteInfo.receivers.length
+                text: (backend.remoteInfo.receivers.length
                       ? "Remotes it can hear:  " + backend.remoteInfo.receivers.join(",  ")
-                      : "No remote receiver found (IR receiver unplugged? HDMI-CEC off?)"
+                      : "No remote receiver found (IR receiver unplugged? HDMI-CEC off?)")
+                      + (backend.tvShowing ? "\nThe TV is showing:  " + backend.tvShowing : "")
                 color: backend.remoteInfo.receivers.length ? theme.dim : theme.warn
                 font.pixelSize: 34 * theme.u; font.family: theme.font
             }
@@ -626,6 +641,32 @@ Rectangle {
                         + "\nStops by itself in " + learnBox.st.seconds + " seconds if no button comes; nothing changes."
                 color: learnBox.testing ? theme.text : theme.dim
                 font.pixelSize: 40 * theme.u; font.family: theme.font
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent; color: theme.bg
+        visible: root.overlay === "learnwake"
+        Column {
+            anchors.centerIn: parent; width: parent.width * 0.8
+            spacing: 40 * theme.u
+            Text { textFormat: Text.PlainText;
+                width: parent.width; horizontalAlignment: Text.AlignHCenter
+                text: "Teach the “Go to Home Movies” button"
+                color: theme.dim; font.pixelSize: 48 * theme.u; font.family: theme.font
+            }
+            Text { textFormat: Text.PlainText;
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                text: "Press the button that should bring up Home Movies"
+                color: theme.text; font.pixelSize: 80 * theme.u; font.bold: true; font.family: theme.font
+            }
+            Text { textFormat: Text.PlainText;
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                text: "Pick one nothing else uses (a colour button, Info, a number nobody needs):\n"
+                      + "on any TV input it will switch the TV here.\n"
+                      + "Stops by itself in " + backend.remoteWakeSeconds + " seconds if no button comes; nothing changes."
+                color: theme.dim; font.pixelSize: 40 * theme.u; font.family: theme.font
             }
         }
     }

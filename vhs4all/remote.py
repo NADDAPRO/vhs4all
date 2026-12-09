@@ -115,6 +115,15 @@ def mapping_from_json(data) -> Mapping:
     return out
 
 
+def parse_button(text: str) -> Button | None:
+    """"ir:0x800f040d" -> Button("ir", 0x800f040d); None if it doesn't parse."""
+    kind, _, code = str(text).strip().partition(":")
+    try:
+        return Button(kind, int(code, 0)) if kind in KEYMAP_FILE else None
+    except ValueError:
+        return None
+
+
 def mapping_to_json(m: Mapping) -> dict | None:
     return {a: m[a].to_json() for a in ACTIONS} if m else None
 
@@ -266,22 +275,25 @@ def plan_changes(current: dict[int, int], want: dict[int, int]) -> dict[int, int
     return changes
 
 
-def apply_to(rx: Receiver, mapping: Mapping, dirs=None) -> bool:
+def apply_to(rx: Receiver, mapping: Mapping, dirs=None, muted: bool = False) -> bool:
     """Make one receiver's kernel keymap = its keymap file + the taught buttons. True if it
-    now matches (read back to be sure)."""
-    want = wanted_table(rx.kind, load_keymap(keymap_path(rx.kind, dirs)), mapping)
+    now matches (read back to be sure). muted: no button does anything (the raw presses
+    still arrive, so the "go to Home Movies" button can still be seen)."""
+    want = {} if muted else wanted_table(rx.kind, load_keymap(keymap_path(rx.kind, dirs)), mapping)
     try:
         fd = os.open(rx.event, os.O_RDWR | os.O_CLOEXEC)
     except OSError as e:
         log.error("Remote: can't open %s (%s): %s", rx.event, rx.title, e)
         return False
     try:
-        changes = plan_changes(table(fd), want)
+        current = table(fd)
+        changes = {sc: 0 for sc, kc in current.items() if kc} if muted else plan_changes(current, want)
         for sc, kc in changes.items():
             set_key(fd, sc, kc)
         ok = all(get_key(fd, sc) == kc for sc, kc in changes.items())
         if changes:
-            log.info("Remote: %s: %d button(s) set%s", rx.title, len(changes), "" if ok else " (READ-BACK MISMATCH)")
+            log.info("Remote: %s: %d button(s) %s%s", rx.title, len(changes), "switched off" if muted else "set",
+                     "" if ok else " (READ-BACK MISMATCH)")
         return ok
     except OSError as e:
         log.error("Remote: setting buttons on %s failed: %s", rx.title, e)
@@ -372,6 +384,7 @@ STEP_SECONDS = 30      # no press for this long while teaching: give up, nothing
 # moment later through the TV over HDMI-CEC (the TV passes on buttons it understands).
 SETTLE = 1.0           # presses right after teaching/testing starts belong to the screen before
 ECHO = 1.0             # the same press arriving again from the other kind of receiver
+RELAYED = 3            # this many IR presses also came through the TV: it's a TV remote
 TEST_SECONDS = 20      # no correct press for this long while testing: back to the old buttons
 
 
@@ -395,12 +408,14 @@ class Learner:
     note: str = ""                    # one line about the last press (refused, wrong button)
     quiet_until: float = 0.0
     last: tuple = ("", -1e9)          # (kind, when) of the last press that counted
+    echoes: int = 0                   # presses that also came through the TV while teaching
 
     def start(self, now: float):
         self.phase, self.taught, self.step, self.note = "teach", {}, 0, ""
         self.deadline = now + FIRST_SECONDS
         self.quiet_until = now + SETTLE       # the OK that opened this screen, and its HDMI echo
         self.last = ("", -1e9)
+        self.echoes = 0
 
     @property
     def active(self) -> bool:
@@ -418,6 +433,8 @@ class Learner:
         if not self.active or now < self.quiet_until:
             return
         if kind != self.last[0] and now - self.last[1] < ECHO:
+            if self.phase == "teach" and self.last[0] == "ir":
+                self.echoes += 1
             return                            # the same press, through the TV as well
         self.last = (kind, now)
         b = Button(kind, scancode)
@@ -432,6 +449,11 @@ class Learner:
             self.step += 1
             self.deadline = now + STEP_SECONDS
             if self.step == len(ACTIONS):
+                if self.echoes >= RELAYED:
+                    # The TV passes this remote's buttons on to the box already: it works
+                    # untaught, and taught it would count every press twice.
+                    self.phase = "relayed"
+                    return
                 self._begin_test(now)
             return
         # test
@@ -486,6 +508,7 @@ class Remote:
         self.mapping: Mapping = mapping_from_json(prefs.get(PREF_KEY))
         self._seen: set = set()
         self.active: Mapping = {}           # what the kernel has right now (taught or under test)
+        self.muted = False                  # IR buttons off: another TV input is showing
 
     @property
     def standard(self) -> bool:
@@ -500,7 +523,21 @@ class Remote:
 
     def _needs_touch(self, mapping: Mapping) -> bool:
         # Standard buttons and the kernel never touched since boot: leave the kernel alone.
-        return bool(mapping) or self.touched.exists()
+        return bool(mapping) or self.muted or self.touched.exists()
+
+    def _one(self, rx, mapping) -> bool:
+        if self.muted and rx.kind == "ir":
+            return self.apply_one(rx, mapping, muted=True)
+        return self.apply_one(rx, mapping)
+
+    def set_muted(self, muted: bool) -> bool:
+        """IR receivers' buttons off (another input is on the TV) or back on."""
+        if muted == self.muted:
+            return True
+        self.muted = muted
+        log.info("Remote: IR buttons %s", "off (another TV input is showing)" if muted else "on")
+        irs = [rx for rx in self.receivers() if rx.kind == "ir"]
+        return self.apply(self.active if self.active else self.mapping, irs)
 
     def apply(self, mapping: Mapping, receivers=None) -> bool:
         if not self._needs_touch(mapping):
@@ -512,7 +549,7 @@ class Remote:
             pass
         ok = True
         for rx in receivers if receivers is not None else self.receivers():
-            ok = self.apply_one(rx, mapping) and ok
+            ok = self._one(rx, mapping) and ok
         self.active = dict(mapping)
         return ok
 

@@ -104,6 +104,24 @@ changing nothing, if the first button doesn't come within 90 seconds or a later 
 - In the dev VM a pretend receiver stands in: while teaching or testing, any keyboard key is a
   "remote button".
 
+**Only while on screen.** IR remotes are ignored while the TV shows another input, so a remote
+used for cable or a streaming box can't move the hidden menu or start a movie nobody sees.
+`vhs4all-cec-watch.service` (`vhs4all/cecwatch.py`) listens to HDMI-CEC, never sends, and keeps
+the TV's latest "now showing" announcement (ROUTING_CHANGE, ACTIVE_SOURCE, SET_STREAM_PATH)
+in `/run/vhs4all-tv/state.json`. Until the TV has said something, or if that service isn't
+running, IR always works: it fails open. A button arriving from the TV over HDMI also proves
+the box is on screen. Turn it off with `[remote] ir_only_on_screen = false`.
+
+**"Go to Home Movies" button.** One button that switches the TV to this box from any input
+(and the only IR button that does anything while another input is showing). Teach it in
+Settings > Remote buttons: pick one nothing else uses (a colour button, Info, an unused
+number). The green button of a Windows MCE remote does it out of the box
+(`[remote] wake_buttons`).
+
+**A remote the TV passes on** (a TV remote, or a universal remote set to the TV) already
+drives the box through the HDMI cable. Teaching it would make every press count twice
+(once as IR, once from the TV), so the teach screen notices and refuses it.
+
 Over SSH (from the installed copy, so it matches what runs on the TV):
 
 ```bash
