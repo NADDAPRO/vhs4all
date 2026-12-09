@@ -211,6 +211,19 @@ else
   echo "!! tailscale not logged in yet: run 'sudo tailscale up' and open the link" >&2
 fi
 
+# --- Screen viewing: only our own wayvnc -------------------------------------------------
+# Pi OS's wayvnc package also ships a system-wide wayvnc.service, enabled, that listens on
+# EVERY network (including the facility's). The player starts its own view-only copy on the
+# Tailscale address instead (kiosk-session.sh), so the packaged one is masked.
+step "Screen viewing (Tailscale only)"
+for u in wayvnc.service wayvnc-control.service; do
+  if [ "$(systemctl is-enabled "$u" 2>/dev/null)" != masked ]; then
+    systemctl disable --now "$u" >/dev/null 2>&1 || true
+  fi
+done
+systemctl mask wayvnc.service >/dev/null 2>&1
+echo "system-wide wayvnc masked; the kiosk's own wayvnc listens on the Tailscale address only"
+
 # --- 7. Boot straight into the kiosk ----------------------------------------------
 step "Kiosk service"
 install -m 644 "$REPO/deploy/$SERVICE" "/etc/systemd/system/$SERVICE"
