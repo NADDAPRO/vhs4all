@@ -22,16 +22,16 @@ Item {
 
     Text {
         id: clock
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 70 * theme.u }
-        color: theme.dim; font.pixelSize: 54 * theme.u; font.family: theme.font
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 110 * theme.u }
+        color: theme.dim; font.pixelSize: 66 * theme.u; font.family: theme.font
         function refresh() { text = Qt.formatDateTime(new Date(), "dddd, MMMM d   ·   h:mm AP") }
         Component.onCompleted: refresh()
         Timer { interval: 10000; running: true; repeat: true; onTriggered: clock.refresh() }
     }
 
-    // Status strip: small, top right, for phone help ("what does the top corner say?").
+    // Status strip: small, centred along the top, for phone help ("what does the top line say?").
     Row {
-        anchors { top: parent.top; right: parent.right; topMargin: 22 * theme.u; rightMargin: 34 * theme.u }
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 26 * theme.u }
         spacing: 40 * theme.u
         Repeater {
             model: backend.homeStatus
