@@ -61,7 +61,7 @@ test on site.
 `state/settings.json`; overrides `[slideshow] seconds`.
 
 **Restart**: *Restart Home Movies* (the app quits and the kiosk service starts it again in a
-few seconds) or *Restart the whole Pi* (`systemctl reboot`; logind allows it for the user on the
+few seconds) or *Restart the whole device* (`systemctl reboot`; logind allows it for the user on the
 TV, so no extra permission). Both ask "OK to restart, BACK to cancel" first. In the dev VM the
 device restart is only pretended.
 

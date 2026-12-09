@@ -104,7 +104,7 @@ Rectangle {
     readonly property var restartRows: [
         { kind: "app", title: "Restart Home Movies",
           detail: "If the screen or sound acts up. Back in about 10 seconds." },
-        { kind: "device", title: "Restart the whole Pi",
+        { kind: "device", title: "Restart the whole device",
           detail: "If restarting Home Movies didn't help. Back in about a minute." }
     ]
 
@@ -112,7 +112,7 @@ Rectangle {
         var r = restartRows[restartList.currentIndex]
         if (!r) return
         confirmKind = r.kind
-        confirmText = r.kind === "app" ? "Restart Home Movies?" : "Restart the whole Pi?"
+        confirmText = r.kind === "app" ? "Restart Home Movies?" : "Restart the whole device?"
         overlay = "confirm"
     }
 

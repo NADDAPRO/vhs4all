@@ -112,6 +112,7 @@ class Backend(QObject):
         self._status_started = 0.0          # when the running check began; 0 = none running
         self._status_timer = QTimer(self, interval=60000, timeout=self.refreshStatus)
         self._status_timer.start()
+        self._status_retry = QTimer(self, interval=15000, singleShot=True, timeout=self.refreshStatus)
         QTimer.singleShot(3000, self.refreshStatus)
 
     # --- properties for QML ---------------------------------------------
@@ -230,6 +231,11 @@ class Backend(QObject):
                 log.warning("Movie drive check: read error")
             self._status = result
             self.statusChanged.emit()
+        # Something is red (often just after power-on, before Wi-Fi has connected):
+        # look again in 15 s instead of leaving it red for a whole minute.
+        if isinstance(result, Exception) or any(
+                v is False or v in ("missing", "error") for v in result.values()):
+            self._status_retry.start()
 
     def _bg(self, fn, done):
         """Run fn() on a worker thread, then done(result) back on the UI thread."""
@@ -654,14 +660,14 @@ class Backend(QObject):
         the TV) reboot without a password, so no extra permission is needed."""
         log.warning("Restart device requested from Settings")
         if self.cfg.tv_backend == "mock":     # dev VM: never reboot the developer's machine
-            return {"ok": False, "message": "Not on the Pi: the device restart is only pretended here."}
+            return {"ok": False, "message": "Test mode: the device restart is only pretended here."}
         try:
             r = subprocess.run(["systemctl", "reboot"], capture_output=True, text=True, timeout=15)
         except (OSError, subprocess.TimeoutExpired) as e:
             return {"ok": False, "message": f"Could not restart: {e}"}
         if r.returncode != 0:
             log.error("systemctl reboot failed: %s", r.stderr.strip())
-            return {"ok": False, "message": "Could not restart the Pi.\nUnplug it for 10 seconds instead."}
+            return {"ok": False, "message": "Could not restart the device.\nUnplug it for 10 seconds instead."}
         self.shutdown()
         return {"ok": True, "message": "Restarting…\nHome Movies will be back in about a minute."}
 
