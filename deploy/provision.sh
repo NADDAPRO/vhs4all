@@ -190,6 +190,22 @@ if [ -f "$REPO/deploy/50-vhs4all-networkmanager.rules" ]; then
   echo "installed polkit rule"
 fi
 
+# --- Wi-Fi chip: WPA2 login, not WPA3 ----------------------------------------------------
+# The Pi's Wi-Fi chip (CYW43455) firmware crashes while logging in to networks that offer
+# WPA3 (SAE): "brcmf_cyw_mgmt_tx: TX Auth frame operation is timedout", then "Firmware has
+# halted or crashed", over and over, so the box never stays on Wi-Fi. Turning off the
+# chip's SAE and firmware-supplicant features makes it log in with WPA2, which every
+# WPA2/WPA3 network accepts. Takes effect after a power cut (a reboot doesn't reset the chip).
+step "Wi-Fi chip (WPA2 login)"
+WIFI_CONF=/etc/modprobe.d/vhs4all-brcmfmac.conf
+WIFI_LINE="options brcmfmac feature_disable=0x82000"
+if [ "$(cat "$WIFI_CONF" 2>/dev/null)" != "$WIFI_LINE" ]; then
+  printf '%s\n' "$WIFI_LINE" > "$WIFI_CONF"
+  echo "set; unplug the power for 10 s to apply"
+else
+  echo "already set"
+fi
+
 # --- Go easy on the SD card --------------------------------------------------------------
 # Already true on Pi OS: / is mounted noatime, /tmp is RAM, swap is zram (RAM), and the
 # journal is kept in RAM (Storage=volatile). Our drop-in makes the journal setting ours and
