@@ -623,7 +623,7 @@ Rectangle {
                 text: learnBox.testing
                       ? "Use the NEW buttons for this test.\nIf it isn't finished, the old buttons come back by themselves in " + learnBox.st.seconds + " seconds."
                       : "Taught so far:  " + ((learnBox.st.taught || []).join("  ") || "none")
-                        + "\nNo button for " + learnBox.st.seconds + " seconds stops this; nothing changes."
+                        + "\nStops by itself in " + learnBox.st.seconds + " seconds if no button comes; nothing changes."
                 color: learnBox.testing ? theme.text : theme.dim
                 font.pixelSize: 40 * theme.u; font.family: theme.font
             }

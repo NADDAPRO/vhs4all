@@ -189,3 +189,27 @@ def test_ioctl_numbers():
     # From include/uapi/linux/input.h, as the C compiler works them out
     assert r.EVIOCGKEYCODE_V2 == 0x80284504
     assert r.EVIOCSKEYCODE_V2 == 0x40284504
+
+
+def test_first_button_gets_longer():
+    ln = r.Learner(old={}, apply=lambda m: True, save=lambda m: None)
+    ln.start(0)
+    ln.tick(r.STEP_SECONDS + 1)
+    assert ln.phase == "teach"
+    ln.tick(r.FIRST_SECONDS)
+    assert ln.phase == "canceled"
+
+
+def test_listener_quick_restart():
+    import threading
+    gate = threading.Event()
+    calls = []
+
+    def find():
+        calls.append(1)
+        gate.wait(0.3)
+        return []
+    lst = r.Listener(lambda k, s: None, find=find)
+    lst.start(); lst.stop(); lst.start()
+    assert lst._thread.is_alive() and not lst._stop.is_set()
+    lst.stop()

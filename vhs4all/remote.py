@@ -310,7 +310,9 @@ class Listener:
 
     def start(self):
         if self._thread and self._thread.is_alive():
-            return
+            if not self._stop.is_set():
+                return                          # already listening
+            self._thread.join(2)                # a quick retry: let the old one finish first
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="remote-listen", daemon=True)
         self._thread.start()
@@ -364,6 +366,7 @@ class Listener:
 
 # --- Teaching, then testing -----------------------------------------------------------
 
+FIRST_SECONDS = 90     # time to read the screen and pick up the remote before the first button
 STEP_SECONDS = 30      # no press for this long while teaching: give up, nothing changed
 TEST_SECONDS = 20      # no correct press for this long while testing: back to the old buttons
 
@@ -389,7 +392,7 @@ class Learner:
 
     def start(self, now: float):
         self.phase, self.taught, self.step, self.note = "teach", {}, 0, ""
-        self.deadline = now + STEP_SECONDS
+        self.deadline = now + FIRST_SECONDS
 
     @property
     def active(self) -> bool:

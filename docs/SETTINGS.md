@@ -91,7 +91,7 @@ UP/DOWN/LEFT/RIGHT/OK in a random order, using only the new buttons (any other b
 gets "that button isn't one of the new ones"). Passing it keeps the new buttons. If no
 correct button comes for 20 seconds, the old buttons come back by themselves and nothing
 is changed (like a TV's or Windows' "keep this screen setting?"). Teaching stops by itself,
-changing nothing, after 30 seconds without a button.
+changing nothing, if the first button doesn't come within 90 seconds or a later one within 30.
 
 - Taught buttons change only those six buttons, on top of the keymap: the TV remote's other
   buttons, any other remote and the keyboard keep working as before.
