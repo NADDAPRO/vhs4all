@@ -148,7 +148,8 @@ It guesses the time and description columns; `--time-col`, `--title-col`, `--pre
 as it starts and on the pause screen, and Up/Down jump to the previous/next event.
 
 ## Resume rules
-Saved every ~10 s while playing and when stopped. Stopped in the first minute: the old point is
+Kept in memory and written to the SD card once a minute while playing, once on pause, and when
+stopped (a power cut loses at most a minute; few writes, so the card lasts). Stopped in the first minute: the old point is
 kept (so a mistaken "Start over" doesn't lose their place). Stopped in the last 90 s or played to
 the end: cleared. Resumes 5 s early so the scene is recognisable.
 

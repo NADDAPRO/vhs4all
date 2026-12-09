@@ -6,7 +6,9 @@ import argparse
 import json
 import logging
 import random
+import os
 import shutil
+import tempfile
 import subprocess
 import sys
 import threading
@@ -62,6 +64,8 @@ class Backend(QObject):
         self._drive_ok = False
         self._playing: Movie | None = None
         self._last_saved = 0.0
+        self._last_pos: float | None = None
+        self._last_write = 0.0
         self._on_cable = False
         self._playbackDone.connect(self._finish_playback)
         self._progress.connect(self._save_progress)
@@ -325,7 +329,8 @@ class Backend(QObject):
         if movie.chapters:
             # The mpv script (config/mpv/scripts/vhs4all.lua) reads this to show event
             # names and to jump between events with Up/Down.
-            f = self.cfg.state_dir / "now-playing-chapters.json"
+            # In RAM (/run/user or /tmp, both tmpfs on the Pi), not on the SD card.
+            f = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "vhs4all-now-playing-chapters.json"
             try:
                 f.write_text(json.dumps([{"start": c.start, "title": c.label} for c in movie.chapters]),
                              encoding="utf-8")
@@ -334,6 +339,8 @@ class Backend(QObject):
                 log.exception("Could not write chapter list for mpv")
         self._playing = movie
         self._last_saved = start
+        self._last_pos = None
+        self._last_write = time.monotonic()
         self.playingChanged.emit()
         try:
             self.player.play(movie.path, start,
@@ -346,10 +353,22 @@ class Backend(QObject):
             self.playingChanged.emit()
             self.message.emit("Sorry, the movie player would not start.")
 
+    SAVE_EVERY = 60.0      # seconds between resume-point writes while a movie plays
+
     def _save_progress(self, pos, dur):
-        # Save every ~10 s of progress so a power cut loses very little.
-        if self._playing and pos is not None and abs(pos - self._last_saved) >= 10:
+        """The position lives in memory; it goes to the SD card once a minute of
+        playing, once when the movie is paused (position stops moving), and when
+        it stops. A power cut loses at most about a minute, and an evening of
+        movies costs a few dozen small writes instead of hundreds."""
+        if not self._playing or pos is None:
+            return
+        moved = abs(pos - self._last_saved)
+        paused = self._last_pos is not None and abs(pos - self._last_pos) < 0.05
+        self._last_pos = pos
+        due = time.monotonic() - self._last_write >= self.SAVE_EVERY
+        if (due and moved >= 10) or (paused and moved >= 1):
             self._last_saved = pos
+            self._last_write = time.monotonic()
             self.resume.save(self._playing.key, pos, dur)
 
     def _finish_playback(self, result: PlaybackResult):
