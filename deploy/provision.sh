@@ -138,6 +138,11 @@ for rc in /sys/class/rc/rc*; do
   echo "loaded on $(basename "$rc")"
 done
 
+# --- After apt upgrades: never restart the kiosk mid-movie ------------------------
+if [ -f "$REPO/deploy/needrestart-vhs4all.conf" ]; then
+  install -D -m 644 "$REPO/deploy/needrestart-vhs4all.conf" /etc/needrestart/conf.d/vhs4all.conf
+fi
+
 # --- 7. Boot straight into the kiosk ----------------------------------------------
 step "Kiosk service"
 install -m 644 "$REPO/deploy/$SERVICE" "/etc/systemd/system/$SERVICE"

@@ -84,6 +84,13 @@ class MpvPlayer:
     def stop(self) -> None:
         proc = self._proc
         if proc and proc.poll() is None:
+            # Silence the sound before quitting. On the Pi's HDMI audio, quitting mpv in
+            # the middle of a sound (Back pressed a second or two into a movie) once left
+            # the TV repeating the last bit of audio until the next movie played.
+            # Mute + pause first, give the audio device a moment to play out silence, then quit.
+            self._send({"command": ["set_property", "mute", True]})
+            self._send({"command": ["set_property", "pause", True]})
+            time.sleep(0.25)
             self._send({"command": ["quit"]})
             try:
                 proc.wait(3)
