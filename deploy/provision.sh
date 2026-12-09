@@ -69,6 +69,19 @@ id "$KIOSK_USER"
 
 # --- 3. App files -----------------------------------------------------------------
 step "App -> $APP_DIR"
+# Refuse to install app code that doesn't even compile: the kiosk keeps the old version.
+if ! python3 -c 'import pathlib, sys
+bad = 0
+for f in sorted(pathlib.Path(sys.argv[1]).rglob("*.py")):
+    try:
+        compile(f.read_text(encoding="utf-8"), str(f), "exec")
+    except SyntaxError as e:
+        print(f"{f}:{e.lineno}: {e.msg}", file=sys.stderr)
+        bad += 1
+sys.exit(1 if bad else 0)' "$REPO/vhs4all"; then
+  echo "!! the app code has errors; nothing was installed, the kiosk keeps the old version" >&2
+  exit 1
+fi
 install -d -m 755 "$APP_DIR"
 rsync -a --delete --exclude '__pycache__' "$REPO/vhs4all/" "$APP_DIR/vhs4all/"
 rsync -a --delete "$REPO/config/" "$APP_DIR/config/"
