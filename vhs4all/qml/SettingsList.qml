@@ -44,7 +44,7 @@ ListView {
         height: header ? (list.compact ? 68 : 70) * theme.u
                        : Math.max((list.compact ? 60 : list.rowHeight) * theme.u, body.implicitHeight + 30 * theme.u)
 
-        Text {
+        Text { textFormat: Text.PlainText;
             visible: rowItem.header
             anchors { left: parent.left; bottom: parent.bottom; leftMargin: 10 * theme.u; bottomMargin: 8 * theme.u }
             text: modelData.title || ""; color: theme.highlight
@@ -75,7 +75,7 @@ ListView {
                 implicitHeight: list.compact ? Math.max(label.implicitHeight, valueText.implicitHeight)
                                              : label.implicitHeight + (detail.visible ? detail.implicitHeight + 6 * theme.u : 0)
                 height: implicitHeight
-                Text {
+                Text { textFormat: Text.PlainText;
                     id: label
                     width: list.compact ? parent.width * 0.40 : parent.width
                     elide: Text.ElideRight
@@ -84,7 +84,7 @@ ListView {
                     font.pixelSize: (list.compact ? 38 : 50) * theme.u
                     font.bold: !list.compact; font.family: theme.font
                 }
-                Text {
+                Text { textFormat: Text.PlainText;
                     id: valueText
                     visible: list.compact
                     x: parent.width * 0.42; width: parent.width * 0.58
@@ -93,7 +93,7 @@ ListView {
                     color: rowItem.sel ? theme.highlightText : theme.text
                     font.pixelSize: 38 * theme.u; font.family: theme.font
                 }
-                Text {
+                Text { textFormat: Text.PlainText;
                     id: detail
                     visible: !list.compact && (modelData.detail || "") !== ""
                     anchors.top: label.bottom; anchors.topMargin: 6 * theme.u
@@ -108,14 +108,14 @@ ListView {
                 id: rightBox
                 anchors { right: parent.right; rightMargin: 30 * theme.u; verticalCenter: parent.verticalCenter }
                 spacing: 24 * theme.u
-                Text {
+                Text { textFormat: Text.PlainText;
                     visible: (modelData.right || "") !== ""
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.right || ""
                     color: rowItem.sel ? theme.highlightText : theme.dim
                     font.pixelSize: 38 * theme.u; font.family: theme.font
                 }
-                Text {      // padlock
+                Text { textFormat: Text.PlainText;      // padlock
                     visible: modelData.secure === true
                     anchors.verticalCenter: parent.verticalCenter
                     text: "🔒"; font.pixelSize: 36 * theme.u; font.family: theme.emoji

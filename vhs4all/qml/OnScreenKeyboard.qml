@@ -116,7 +116,7 @@ Rectangle {
     readonly property real cell: 128 * theme.u
     readonly property real gap: 12 * theme.u
 
-    Text {
+    Text { textFormat: Text.PlainText;
         id: heading
         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 40 * theme.u }
         text: root.title; color: theme.text
@@ -128,7 +128,7 @@ Rectangle {
         anchors { top: heading.bottom; horizontalCenter: parent.horizontalCenter; topMargin: 26 * theme.u }
         width: 11 * root.cell + 10 * root.gap; height: 110 * theme.u
         radius: 18 * theme.u; color: "white"
-        Text {
+        Text { textFormat: Text.PlainText;
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
                       leftMargin: 34 * theme.u; rightMargin: 34 * theme.u }
             elide: Text.ElideLeft
@@ -136,7 +136,7 @@ Rectangle {
             color: "black"; font.pixelSize: 64 * theme.u; font.family: theme.font
         }
     }
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors { top: field.bottom; right: field.right; topMargin: 8 * theme.u }
         text: root.text.length + (root.text.length === 1 ? " character" : " characters")
         color: theme.dim; font.pixelSize: 32 * theme.u; font.family: theme.font
@@ -163,7 +163,7 @@ Rectangle {
                         radius: 16 * theme.u
                         color: sel ? theme.highlight : (modelData.k === "done" ? "#2f6b3f" : (special ? "#2b4566" : theme.tile))
                         border.color: sel ? "white" : "transparent"; border.width: 6 * theme.u
-                        Text {
+                        Text { textFormat: Text.PlainText;
                             anchors.centerIn: parent
                             text: modelData.label
                             color: parent.sel ? theme.highlightText : theme.text
@@ -176,7 +176,7 @@ Rectangle {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 30 * theme.u }
         text: "◀ ▲ ▼ ▶  to move        OK  to type        BACK  to delete"
         color: theme.dim; font.pixelSize: 38 * theme.u; font.family: theme.font

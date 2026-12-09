@@ -75,7 +75,7 @@ Rectangle {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors.centerIn: parent
         visible: root.photos.length === 0
         text: "No photos on the drive yet.\n\nPress BACK to go home."
@@ -88,7 +88,7 @@ Rectangle {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 80 * theme.u }
         width: pausedText.implicitWidth + 100 * theme.u; height: pausedText.implicitHeight + 50 * theme.u
         radius: 24 * theme.u; color: "#cc000000"
-        Text {
+        Text { textFormat: Text.PlainText;
             id: pausedText; anchors.centerIn: parent
             text: "Paused   ·   OK to continue"
             color: "white"; font.pixelSize: 60 * theme.u; font.family: theme.font

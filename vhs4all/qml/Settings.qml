@@ -190,13 +190,13 @@ Rectangle {
     }
 
     // --- Layout --------------------------------------------------------------------
-    Text {
+    Text { textFormat: Text.PlainText;
         id: header
         anchors { top: parent.top; left: parent.left; topMargin: 36 * theme.u; leftMargin: 90 * theme.u }
         text: "Settings"; color: theme.text
         font.pixelSize: 64 * theme.u; font.bold: true; font.family: theme.font
     }
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors { baseline: header.baseline; right: parent.right; rightMargin: 90 * theme.u }
         text: "For family and staff   ·   VHS4all " + backend.appVersion
         color: theme.dim; font.pixelSize: 36 * theme.u; font.family: theme.font
@@ -204,7 +204,7 @@ Rectangle {
 
     // The menu shows 6 pages at a time; small arrows say there are more above or below.
     readonly property int menuRows: 6
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors { bottom: menu.top; horizontalCenter: menu.horizontalCenter; bottomMargin: 2 * theme.u }
         text: "▲"; color: theme.dim; font.pixelSize: 34 * theme.u; font.family: theme.font
         visible: !menu.atYBeginning
@@ -237,9 +237,9 @@ Rectangle {
                 Row {
                     anchors { left: parent.left; leftMargin: 36 * theme.u; verticalCenter: parent.verticalCenter }
                     spacing: 26 * theme.u
-                    Text { text: modelData.icon; font.pixelSize: 54 * theme.u; font.family: theme.emoji
+                    Text { textFormat: Text.PlainText; text: modelData.icon; font.pixelSize: 54 * theme.u; font.family: theme.emoji
                            anchors.verticalCenter: parent.verticalCenter }
-                    Text {
+                    Text { textFormat: Text.PlainText;
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData.title
                         color: parent.parent.sel ? theme.highlightText : theme.text
@@ -248,7 +248,7 @@ Rectangle {
                 }
             }
     }
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors { top: menu.bottom; horizontalCenter: menu.horizontalCenter; topMargin: 2 * theme.u }
         text: "▼"; color: theme.dim; font.pixelSize: 34 * theme.u; font.family: theme.font
         visible: !menu.atYEnd
@@ -270,7 +270,7 @@ Rectangle {
                 width: parent.width; height: 100 * theme.u; radius: 18 * theme.u
                 color: backend.diagnosticsBusy && backend.diagnostics.length === 0 ? theme.tile
                        : (backend.diagnosticsStatus === "ok" ? "#1f5135" : (backend.diagnosticsStatus === "warn" ? "#5c4512" : "#5c1f1f"))
-                Text {
+                Text { textFormat: Text.PlainText;
                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
                               leftMargin: 30 * theme.u; rightMargin: 30 * theme.u }
                     elide: Text.ElideRight
@@ -299,7 +299,7 @@ Rectangle {
         Item {
             anchors.fill: parent; anchors.margins: 30 * theme.u
             visible: root.page === "wifi"
-            Text {
+            Text { textFormat: Text.PlainText;
                 id: wifiNow
                 width: parent.width; wrapMode: Text.WordWrap
                 text: {
@@ -310,7 +310,7 @@ Rectangle {
                 color: backend.wifiStatus.connected ? theme.text : theme.warn
                 font.pixelSize: 44 * theme.u; font.bold: true; font.family: theme.font
             }
-            Text {
+            Text { textFormat: Text.PlainText;
                 id: wifiMockNote
                 anchors.top: wifiNow.bottom; anchors.topMargin: 8 * theme.u
                 width: parent.width; wrapMode: Text.WordWrap
@@ -330,7 +330,7 @@ Rectangle {
                 anchors { right: parent.right; top: parent.top }
                 width: scanText.implicitWidth + 50 * theme.u; height: 70 * theme.u; radius: 35 * theme.u
                 color: theme.tile
-                Text { id: scanText; anchors.centerIn: parent; text: "Looking for networks…"
+                Text { textFormat: Text.PlainText; id: scanText; anchors.centerIn: parent; text: "Looking for networks…"
                        color: theme.text; font.pixelSize: 34 * theme.u; font.family: theme.font }
             }
         }
@@ -339,7 +339,7 @@ Rectangle {
         Item {
             anchors.fill: parent; anchors.margins: 30 * theme.u
             visible: root.page === "drive"
-            Text {
+            Text { textFormat: Text.PlainText;
                 id: driveNow
                 width: parent.width; wrapMode: Text.WordWrap
                 text: "Movies and photos come from  " + backend.mediaRoot
@@ -362,7 +362,7 @@ Rectangle {
         Item {
             anchors.fill: parent; anchors.margins: 30 * theme.u
             visible: root.page === "tv"
-            Text {
+            Text { textFormat: Text.PlainText;
                 id: tvNow
                 width: parent.width; wrapMode: Text.WordWrap
                 text: "“Back to TV” switches the TV to  HDMI " + backend.tvPort
@@ -385,7 +385,7 @@ Rectangle {
         Item {
             anchors.fill: parent; anchors.margins: 30 * theme.u
             visible: root.page === "slides"
-            Text {
+            Text { textFormat: Text.PlainText;
                 id: slidesNow
                 width: parent.width; wrapMode: Text.WordWrap
                 text: "Each photo shows for  " + backend.slideSeconds + " seconds"
@@ -423,12 +423,12 @@ Rectangle {
             anchors.centerIn: parent; width: parent.width * 0.8
             visible: root.page === "leave"
             spacing: 30 * theme.u
-            Text {
+            Text { textFormat: Text.PlainText;
                 width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 text: "Press OK to go back to Home Movies."
                 color: theme.text; font.pixelSize: 56 * theme.u; font.bold: true; font.family: theme.font
             }
-            Text {
+            Text { textFormat: Text.PlainText;
                 width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 text: "Settings also close by themselves after 5 minutes without a button press."
                 color: theme.dim; font.pixelSize: 40 * theme.u; font.family: theme.font
@@ -436,7 +436,7 @@ Rectangle {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         id: hint
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 36 * theme.u }
         text: !root.inPage ? "▲ ▼  to choose        OK  to open        BACK  to leave settings"
@@ -478,7 +478,7 @@ Rectangle {
             radius: 30 * theme.u
             color: root.overlay === "busy" || root.overlay === "confirm" ? theme.tile : (root.resultOk ? "#1f5135" : "#7a1f1f")
             border.color: "white"; border.width: 6 * theme.u
-            Text {
+            Text { textFormat: Text.PlainText;
                 id: msgText
                 anchors { centerIn: parent; verticalCenterOffset: -20 * theme.u }
                 width: parent.width - 120 * theme.u
@@ -488,7 +488,7 @@ Rectangle {
                       : root.resultText
                 color: "white"; font.pixelSize: 56 * theme.u; font.family: theme.font
             }
-            Text {
+            Text { textFormat: Text.PlainText;
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 30 * theme.u }
                 text: root.overlay === "busy" ? "Please wait"
                       : root.overlay === "confirm"

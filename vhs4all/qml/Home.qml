@@ -20,7 +20,7 @@ Item {
         else if (a === "back") current = 0
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         id: clock
         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 110 * theme.u }
         color: theme.dim; font.pixelSize: 66 * theme.u; font.family: theme.font
@@ -42,7 +42,7 @@ Item {
                     width: 20 * theme.u; height: width; radius: width / 2
                     color: modelData.state === "ok" ? theme.good : (modelData.state === "bad" ? theme.bad : theme.dim)
                 }
-                Text {
+                Text { textFormat: Text.PlainText;
                     text: modelData.label + "  " + modelData.text
                     color: modelData.state === "bad" ? theme.bad : theme.dim
                     font.pixelSize: 30 * theme.u; font.family: theme.font
@@ -69,11 +69,11 @@ Item {
                 Column {
                     anchors.centerIn: parent
                     spacing: 30 * theme.u
-                    Text {
+                    Text { textFormat: Text.PlainText;
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: modelData.icon; font.pixelSize: 140 * theme.u; font.family: theme.emoji
                     }
-                    Text {
+                    Text { textFormat: Text.PlainText;
                         anchors.horizontalCenter: parent.horizontalCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: modelData.label
@@ -86,7 +86,7 @@ Item {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 60 * theme.u }
         text: "◀ ▶  to choose        OK  to open"
         color: theme.dim; font.pixelSize: 40 * theme.u; font.family: theme.font

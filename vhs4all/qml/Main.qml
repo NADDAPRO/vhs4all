@@ -130,7 +130,7 @@ Window {
         anchors.centerIn: parent
         width: parent.width * 0.75; height: noticeText.implicitHeight + 120 * theme.u
         radius: 30 * theme.u; color: "#7a1f1f"; border.color: "white"; border.width: 6 * theme.u
-        Text {
+        Text { textFormat: Text.PlainText;
             id: noticeText
             anchors.centerIn: parent; width: parent.width - 120 * theme.u
             text: win.notice; color: "white"; wrapMode: Text.WordWrap
