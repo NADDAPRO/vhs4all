@@ -177,6 +177,17 @@ if [ -f "$REPO/deploy/needrestart-vhs4all.conf" ]; then
   install -D -m 644 "$REPO/deploy/needrestart-vhs4all.conf" /etc/needrestart/conf.d/vhs4all.conf
 fi
 
+# --- Wi-Fi from the Settings screen ---------------------------------------------------
+# Polkit rule: the kiosk user (only it) may change NetworkManager settings without a
+# password, so staff can join a new Wi-Fi network from the TV. The app keeps only one
+# saved network (vhs4all/wifi.py). Without this rule the Wi-Fi page can only look.
+if [ -f "$REPO/deploy/50-vhs4all-networkmanager.rules" ]; then
+  step "Wi-Fi permission for the Settings screen"
+  install -D -m 644 "$REPO/deploy/50-vhs4all-networkmanager.rules" \
+    /etc/polkit-1/rules.d/50-vhs4all-networkmanager.rules
+  echo "installed polkit rule"
+fi
+
 # --- 7. Boot straight into the kiosk ----------------------------------------------
 step "Kiosk service"
 install -m 644 "$REPO/deploy/$SERVICE" "/etc/systemd/system/$SERVICE"
