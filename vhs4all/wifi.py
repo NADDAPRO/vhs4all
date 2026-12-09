@@ -3,8 +3,9 @@
 No Qt in here. Every call can block for seconds (a scan takes ~5-10 s), so the
 UI runs them on a worker thread.
 
-UNTESTED on the Pi: the kiosk user must be allowed to change Wi-Fi through
-polkit (see deploy/50-vhs4all-networkmanager.rules).
+The kiosk user is allowed to change Wi-Fi through polkit
+(deploy/50-vhs4all-networkmanager.rules, installed by deploy/provision.sh).
+Only one Wi-Fi network is ever remembered: see NmcliWifi.connect.
 """
 from __future__ import annotations
 
@@ -163,20 +164,61 @@ class NmcliWifi(Wifi):
     def scan(self) -> list[Network]:
         return self._list(rescan=True)
 
+    def wifi_profiles(self) -> list[str]:
+        """UUIDs of every saved Wi-Fi network."""
+        r = self._run(["-t", "-f", "UUID,TYPE", "connection", "show"], timeout=10)
+        if r is None or r.returncode != 0:
+            return []
+        out = []
+        for line in r.stdout.splitlines():
+            f = split_terse(line)
+            if len(f) >= 2 and f[1] == "802-11-wireless":
+                out.append(f[0])
+        return out
+
+    def active_profile(self) -> str:
+        """UUID of the Wi-Fi network in use right now, or ""."""
+        r = self._run(["-t", "-f", "UUID,TYPE", "connection", "show", "--active"], timeout=10)
+        if r is None or r.returncode != 0:
+            return ""
+        for line in r.stdout.splitlines():
+            f = split_terse(line)
+            if len(f) >= 2 and f[1] == "802-11-wireless":
+                return f[0]
+        return ""
+
+    def _delete(self, uuids) -> None:
+        for u in uuids:
+            r = self._run(["connection", "delete", "uuid", u], timeout=15)
+            if r is None or r.returncode != 0:
+                log.warning("Could not forget Wi-Fi profile %s: %s", u, r.stderr.strip() if r else "")
+
     def connect(self, ssid: str, password: str = "", hidden: bool = False) -> ConnectResult:
-        # If a saved profile for this name exists (e.g. with the old password),
-        # nmcli updates it with the new password.
+        """Join a network and remember ONLY that one.
+
+        One saved network on purpose: with two remembered networks in range, Wi-Fi
+        can keep hopping between them. So after a successful join every other saved
+        Wi-Fi network is forgotten. If the join fails, nothing old is forgotten (the
+        box goes back to the network it had) and the failed attempt isn't kept.
+        If this network was saved already (e.g. with an old password), nmcli
+        updates it with the new password."""
+        before = set(self.wifi_profiles())
         args = ["--wait", "45", "device", "wifi", "connect", ssid]
         if password:
             args += ["password", password]
         if hidden:
             args += ["hidden", "yes"]
         r = self._run(args, timeout=60)
+        if r is not None and r.returncode == 0:
+            keep = self.active_profile()
+            if keep:
+                self._delete(u for u in self.wifi_profiles() if u != keep)
+            log.info("Joined Wi-Fi %r; it is now the only saved network", ssid)
+            return ConnectResult(True, f"Connected to {ssid}.")
+        # Failed: drop a profile this attempt created (wrong password), keep the old ones.
+        self._delete(u for u in self.wifi_profiles() if u not in before)
         if r is None:
             return ConnectResult(False, "The network didn't answer in time. Try again.")
-        if r.returncode == 0:
-            log.info("Joined Wi-Fi %r", ssid)
-            return ConnectResult(True, f"Connected to {ssid}.")
         log.warning("Joining %r failed (%s): %s", ssid, r.returncode, r.stderr.strip())
         return ConnectResult(False, friendly_error(r.stderr))
 

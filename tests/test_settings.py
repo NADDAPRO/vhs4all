@@ -89,3 +89,57 @@ def test_unlock_code_config(tmp_path):
     assert c.unlock_code == ["up", "down", "up", "down", "ok"] and c.wifi_backend == "mock"
     f.write_text('[settings]\nunlock_code = "ok"\n')                 # too short: keep the default
     assert len(config.load(f).unlock_code) == 8
+
+
+class _FakeNmcli:
+    """Stands in for nmcli: saved profiles, the active one, and a join that
+    succeeds only with the right password."""
+    def __init__(self, saved, active, good_password="right"):
+        self.saved = dict(saved)          # uuid -> ssid
+        self.active = active
+        self.good = good_password
+
+    def run(self, args, timeout=0):
+        from subprocess import CompletedProcess
+        ok = lambda out="": CompletedProcess(args, 0, out, "")
+        if args[:2] == ["-t", "-f"] and "connection" in args:
+            uuids = [self.active] if "--active" in args else list(self.saved)
+            return ok("".join(f"{u}:802-11-wireless\n" for u in uuids if u))
+        if args[:2] == ["connection", "delete"]:
+            self.saved.pop(args[3], None)
+            return ok()
+        if "connect" in args:
+            ssid = args[args.index("connect") + 1]
+            pw = args[args.index("password") + 1] if "password" in args else ""
+            uuid = next((u for u, s in self.saved.items() if s == ssid), f"new-{ssid}")
+            self.saved[uuid] = ssid           # nmcli saves the profile even when the join fails
+            if pw != self.good:
+                return CompletedProcess(args, 4, "", "Error: Secrets were required, but not provided.")
+            self.active = uuid
+            return ok()
+        raise AssertionError(args)
+
+
+def _nm(fake):
+    from vhs4all.wifi import NmcliWifi
+    w = NmcliWifi()
+    w._run = fake.run
+    return w
+
+
+def test_join_forgets_every_other_network():
+    fake = _FakeNmcli({"u-home": "Home", "u-old": "OldPlace"}, active="u-home")
+    assert _nm(fake).connect("Facility", "right").ok
+    assert list(fake.saved.values()) == ["Facility"]
+
+
+def test_failed_join_keeps_old_network_and_drops_attempt():
+    fake = _FakeNmcli({"u-home": "Home"}, active="u-home")
+    assert not _nm(fake).connect("Facility", "wrong").ok
+    assert fake.saved == {"u-home": "Home"}
+
+
+def test_new_password_for_current_network_keeps_one_profile():
+    fake = _FakeNmcli({"u-home": "Home", "u-old": "OldPlace"}, active="u-home")
+    assert _nm(fake).connect("Home", "right").ok
+    assert fake.saved == {"u-home": "Home"}
