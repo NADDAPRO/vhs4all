@@ -46,6 +46,15 @@ Movies or Photos folder, otherwise the first drive under `/media`, `/run/media` 
 does, and keeps looking while none is plugged in. Picking a folder (or typing one) pins it;
 the choice is saved in the state folder (`settings.json`) and survives restarts.
 
+**Back to TV**: which HDMI input the "Back to TV" tile switches the TV to. Lists HDMI 1-4
+(more if something answers higher up) with the name each device gives over HDMI-CEC as a hint,
+and marks this box. Choose one, then *Try it now* switches the TV there; any button on the movie
+remote comes back. The choice is the **port**, not the device: it never goes "back to the last
+input" (residents may have wandered through other inputs first), and a replacement cable box
+plugged into the same jack keeps working. Saved in `state/settings.json`; overrides
+`[tv] cable_physical_address`. A TV may ignore the switch to a box that doesn't speak CEC:
+test on site.
+
 **Restart**: *Restart Home Movies* (the app quits and the kiosk service starts it again in a
 few seconds) or *Restart the whole Pi* (`systemctl reboot`; logind allows it for the user on the
 TV, so no extra permission). Both ask "OK to restart, BACK to cancel" first. In the dev VM the

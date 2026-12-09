@@ -8,12 +8,14 @@ Rectangle {
     id: root
     property var theme
     signal closed()
+    signal tryBackToTv()                 // leave Settings and press "Back to TV" for real
     color: theme.bg
 
     property int section: 0              // index into pages
     property bool inPage: false          // the remote is on the page, not the menu
     property string overlay: ""          // "", "keyboard", "busy", "result", "confirm"
-    property string confirmKind: ""      // "app" or "device" while overlay === "confirm"
+    property string confirmKind: ""      // "app", "device" or "trytv" while overlay === "confirm"
+    property string confirmText: ""
     property string busyText: ""
     property string resultText: ""
     property bool resultOk: true
@@ -25,6 +27,7 @@ Rectangle {
         { key: "status", title: "Status", icon: "ℹ️" },
         { key: "wifi",   title: "Wi-Fi", icon: "📶" },
         { key: "drive",  title: "Movie drive", icon: "💾" },
+        { key: "tv",     title: "Back to TV", icon: "📺" },
         { key: "restart", title: "Restart", icon: "🔄" },
         { key: "leave",  title: "Leave settings", icon: "🏠" }
     ]
@@ -32,7 +35,7 @@ Rectangle {
 
     function open() {
         section = 0; inPage = false; overlay = ""
-        backend.refreshDiagnostics(); backend.wifiScan(); backend.refreshMedia()
+        backend.refreshDiagnostics(); backend.wifiScan(); backend.refreshMedia(); backend.refreshTvPorts()
         idle.restart()
     }
 
@@ -46,6 +49,7 @@ Rectangle {
         if (page === "status") statusList.first()
         else if (page === "wifi") wifiList.first()
         else if (page === "drive") driveList.first()
+        else if (page === "tv") tvList.first()
         else if (page === "restart") restartList.first()
     }
 
@@ -105,11 +109,30 @@ Rectangle {
 
     function restartOk() {
         var r = restartRows[restartList.currentIndex]
-        if (r) { confirmKind = r.kind; overlay = "confirm" }
+        if (!r) return
+        confirmKind = r.kind
+        confirmText = r.kind === "app" ? "Restart Home Movies?" : "Restart the whole Pi?"
+        overlay = "confirm"
+    }
+
+    // --- Back to TV ------------------------------------------------------------------
+    function tvOk() {
+        var r = backend.tvPorts[tvList.currentIndex]
+        if (!r) return
+        if (r.kind === "rescan") { backend.refreshTvPorts(); return }
+        var res = backend.chooseTvPort(r.port)
+        if (!res.ok) { showResult(false, res.message); return }
+        confirmKind = "trytv"
+        confirmText = res.message + "\nTry it now? The TV will switch to HDMI " + r.port
+                      + ".\nAny button on this remote brings you back."
+        overlay = "confirm"
     }
 
     function confirmed() {
-        if (confirmKind === "app") {
+        if (confirmKind === "trytv") {
+            overlay = ""
+            tryBackToTv()
+        } else if (confirmKind === "app") {
             busyText = "Restarting Home Movies…"; overlay = "busy"
             backend.restartApp()
         } else {
@@ -136,13 +159,14 @@ Rectangle {
         }
         if (a === "back" || a === "left") { inPage = false; return }
         var list = page === "status" ? statusList : (page === "wifi" ? wifiList
-                 : (page === "drive" ? driveList : restartList))
+                 : (page === "drive" ? driveList : (page === "tv" ? tvList : restartList)))
         if (a === "up") list.move(-1)
         else if (a === "down") list.move(1)
         else if (a === "ok") {
             if (page === "status") backend.refreshDiagnostics()
             else if (page === "wifi") wifiOk()
             else if (page === "drive") driveOk()
+            else if (page === "tv") tvOk()
             else if (page === "restart") restartOk()
         }
     }
@@ -306,6 +330,29 @@ Rectangle {
             }
         }
 
+        // Back to TV -----------------------------------------------------------------------
+        Item {
+            anchors.fill: parent; anchors.margins: 30 * theme.u
+            visible: root.page === "tv"
+            Text {
+                id: tvNow
+                width: parent.width; wrapMode: Text.WordWrap
+                text: "“Back to TV” switches the TV to  HDMI " + backend.tvPort
+                      + (backend.tvBusy ? "\nLooking for devices on the TV's inputs…" : "")
+                color: theme.text; font.pixelSize: 44 * theme.u; font.bold: true; font.family: theme.font
+            }
+            SettingsList {
+                id: tvList; theme: root.theme
+                anchors { top: tvNow.bottom; bottom: parent.bottom; left: parent.left; right: parent.right
+                          topMargin: 24 * theme.u }
+                active: root.inPage && root.page === "tv"
+                model: backend.tvPorts.map(function(r) {
+                    return { title: r.title, detail: r.detail, mark: r.current ? "✓" : "",
+                             right: r.own ? "this box" : "" }
+                })
+            }
+        }
+
         // Restart ------------------------------------------------------------------------
         Item {
             anchors.fill: parent; anchors.margins: 30 * theme.u
@@ -384,14 +431,17 @@ Rectangle {
                 width: parent.width - 120 * theme.u
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 text: root.overlay === "busy" ? root.busyText
-                      : root.overlay === "confirm" ? (root.confirmKind === "app" ? "Restart Home Movies?" : "Restart the whole Pi?")
+                      : root.overlay === "confirm" ? root.confirmText
                       : root.resultText
                 color: "white"; font.pixelSize: 56 * theme.u; font.family: theme.font
             }
             Text {
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 30 * theme.u }
                 text: root.overlay === "busy" ? "Please wait"
-                      : root.overlay === "confirm" ? "OK  to restart        BACK  to cancel" : "Press any button"
+                      : root.overlay === "confirm"
+                        ? (root.confirmKind === "trytv" ? "OK  to try it now        BACK  to stay here"
+                                                        : "OK  to restart        BACK  to cancel")
+                      : "Press any button"
                 color: theme.dim; font.pixelSize: 36 * theme.u; font.family: theme.font
             }
         }

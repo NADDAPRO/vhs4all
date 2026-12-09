@@ -126,6 +126,7 @@ Window {
         id: settings; anchors.fill: parent; theme: theme
         visible: screen === "settings"
         onClosed: win.go("home")
+        onTryBackToTv: { win.go("cable"); backend.backToTv() }
     }
 
     // While mpv starts, cover the menu so nothing flickers.

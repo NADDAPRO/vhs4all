@@ -23,7 +23,7 @@ from .library import Movie, scan_movies, scan_photos
 from .media import Prefs, auto_root, describe, find_media_folders
 from .player import MpvPlayer, PlaybackResult
 from .resume import ResumeStore
-from .tv import make_tv
+from .tv import make_tv, tv_port_rows
 from .wifi import make_wifi, valid_ssid
 
 log = logging.getLogger("vhs4all")
@@ -45,6 +45,7 @@ class Backend(QObject):
     wifiChanged = Signal()
     wifiResult = Signal(bool, str)
     mediaChanged = Signal()
+    tvChanged = Signal()
 
     def __init__(self, cfg: config_mod.Config):
         super().__init__()
@@ -67,6 +68,12 @@ class Backend(QObject):
         # Settings screen state
         self.wifi = make_wifi(cfg.wifi_backend)
         self.prefs = Prefs(cfg.state_dir)
+        port = self.prefs.get("tv_port")            # Settings > Back to TV beats config.toml
+        if isinstance(port, int) and 1 <= port <= 15:
+            self.tv.set_cable_port(port)
+        self._tv_devices: list = []
+        self._tv_busy = False
+        self._tv_scanned = False
         self.configured_root = cfg.media_root       # from config.toml or --media
         self._diag: list[dict] = []
         self._diag_summary = ("", "")
@@ -490,6 +497,45 @@ class Backend(QObject):
             return {"ok": True, "message": f"Now using {self.cfg.media_root}\n"
                                            f"{len(self._movies)} movies, {len(self._photos)} photos."}
         return {"ok": False, "message": f"Now using {self.cfg.media_root}, but it has no Movies or Photos folder."}
+
+    # Back to TV page
+    @Property("QVariantList", notify=tvChanged)
+    def tvPorts(self):
+        return tv_port_rows(self._tv_devices, self.tv.cable_port, self.tv.own_port, self._tv_scanned)
+
+    @Property(bool, notify=tvChanged)
+    def tvBusy(self):
+        return self._tv_busy
+
+    @Property(int, notify=tvChanged)
+    def tvPort(self):
+        return self.tv.cable_port
+
+    @Slot()
+    def refreshTvPorts(self):
+        """Ask every device on the TV's inputs for its name (takes ~10-20 s)."""
+        if self._tv_busy:
+            return
+        self._tv_busy = True
+        self.tvChanged.emit()
+        self._bg(self.tv.scan, self._tv_scan_done)
+
+    def _tv_scan_done(self, result):
+        self._tv_busy = False
+        self._tv_scanned = True
+        self._tv_devices = [] if isinstance(result, Exception) else result
+        self.tvChanged.emit()
+
+    @Slot(int, result="QVariantMap")
+    def chooseTvPort(self, port: int) -> dict:
+        if not 1 <= port <= 15:
+            return {"ok": False, "message": "That isn't an HDMI input."}
+        if port == self.tv.own_port:
+            return {"ok": False, "message": f"HDMI {port} is this box (Home Movies) itself."}
+        self.prefs.set("tv_port", port)
+        self.tv.set_cable_port(port)
+        self.tvChanged.emit()
+        return {"ok": True, "message": f"Back to TV now switches to HDMI {port}."}
 
     def shutdown(self):
         if self._playing:
