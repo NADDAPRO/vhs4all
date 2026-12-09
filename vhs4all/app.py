@@ -517,11 +517,9 @@ class Backend(QObject):
             return {"ok": False, "message": f"Could not restart: {e}"}
         if r.returncode != 0:
             log.error("systemctl reboot failed: %s", r.stderr.strip())
-            return {"ok": False, "message": "Could not restart the Pi.
-Unplug it for 10 seconds instead."}
+            return {"ok": False, "message": "Could not restart the Pi.\nUnplug it for 10 seconds instead."}
         self.shutdown()
-        return {"ok": True, "message": "Restarting…
-Home Movies will be back in about a minute."}
+        return {"ok": True, "message": "Restarting…\nHome Movies will be back in about a minute."}
 
 
 def main(argv: list[str] | None = None) -> int:
