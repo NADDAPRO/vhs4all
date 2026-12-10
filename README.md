@@ -32,6 +32,9 @@ ones there). Logs: `journalctl -u vhs4all-kiosk -f`.
 
 ## Hidden Settings screen (for family/staff)
 
+**Printable guide for family and staff** (what the box is, everyday use, Settings, troubleshooting):
+[docs/HELPER-GUIDE.md](docs/HELPER-GUIDE.md).
+
 > **It's there, it's just hidden.** On the **Home** screen (or the "Please plug in the movie drive"
 > screen) press **▲ ▲ ▼ ▼ ◀ ▶ ◀ ▶** within 10 seconds.
 
