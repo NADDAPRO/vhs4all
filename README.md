@@ -44,7 +44,7 @@ ones there). Logs: `journalctl -u vhs4all-kiosk -f`.
   or a folder you pick or type; remembered in `state/settings.json`.
 - Remote only (arrows, OK, Back). Back steps out; Settings closes itself after 5 minutes idle.
 - Change the sequence with `[settings] unlock_code` in `config.toml` (4+ of up/down/left/right/ok).
-- **Remote buttons**: teach the box another remote (asks for Up, Down, Left, Right, OK, Back, then
+- **Remote**: teach the box another remote (asks for Up, Down, Left, Right, OK, Back, then
   a short test with the new buttons; not passed in 20 s = old buttons back), or go back to the
   standard buttons. IR receivers (e.g. a USB Windows MCE receiver) work too; the MCE remote
   works out of the box. See [docs/SETTINGS.md](docs/SETTINGS.md#remotes-tv-remote-ir-receivers-and-teaching-buttons).

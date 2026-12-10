@@ -57,7 +57,7 @@ plugged into the same jack keeps working. Saved in `state/settings.json`; overri
 `[tv] cable_physical_address`. A TV may ignore the switch to a box that doesn't speak CEC:
 test on site.
 
-**Remote buttons**: teach the box a different remote, or go back to the standard buttons.
+**Remote**: teach the box a different remote, or go back to the standard buttons.
 See [Remotes](#remotes-tv-remote-ir-receivers-and-teaching-buttons) below.
 
 **Slideshow**: how long each photo shows, 5 to 60 seconds in steps of 5. Saved in
@@ -66,7 +66,8 @@ See [Remotes](#remotes-tv-remote-ir-receivers-and-teaching-buttons) below.
 **Restart**: *Restart Home Movies* (the app quits and the kiosk service starts it again in a
 few seconds) or *Restart the whole device* (`systemctl reboot`; logind allows it for the user on the
 TV, so no extra permission). Both ask "OK to restart, BACK to cancel" first. In the dev VM the
-device restart is only pretended.
+device restart is only pretended. *Turn off the device* (`systemctl poweroff`) is for before unplugging it; it starts again
+when plugged back in (or with the Pi 5's power button).
 
 ## Remotes: TV remote, IR receivers, and teaching buttons
 
@@ -84,7 +85,7 @@ Back means Esc everywhere. For IR receivers every IR protocol is decoded (NEC, R
 Sony, ...; `deploy/ir/`), so any IR remote's buttons can be seen; buttons not in a keymap do
 nothing until they are taught.
 
-**Teach the buttons of a remote** (Settings > Remote buttons): the box asks for **UP, DOWN,
+**Teach the buttons of a remote** (Settings > Remote): the box asks for **UP, DOWN,
 LEFT, RIGHT, OK, BACK** one at a time. A button already used for something earlier in the
 list is refused. Then comes a **test**: the new buttons are switched on, and the box asks for
 UP/DOWN/LEFT/RIGHT/OK in a random order, using only the new buttons (any other button just
@@ -114,7 +115,7 @@ the box is on screen. Turn it off with `[remote] ir_only_on_screen = false`.
 
 **"Go to Home Movies" button.** One button that switches the TV to this box from any input
 (and the only IR button that does anything while another input is showing). Teach it in
-Settings > Remote buttons: pick one nothing else uses (a colour button, Info, an unused
+Settings > Remote: pick one nothing else uses (a colour button, Info, an unused
 number). The green button of a Windows MCE remote does it out of the box
 (`[remote] wake_buttons`).
 
@@ -137,7 +138,7 @@ sudo ir-keytable                           # the kernel's own view of each recei
 then `cd /opt/vhs4all && python3 -m vhs4all.remote` should list an *IR receiver*; `dmesg | tail` should mention
 `mceusb` (or another IR driver). `sudo python3 -m vhs4all.remote listen` shows a line for each
 press (the receiver's red light should blink too). A Windows MCE remote then works straight
-away; any other remote: teach it in Settings > Remote buttons.
+away; any other remote: teach it in Settings > Remote.
 
 ## In the dev VM
 

@@ -36,7 +36,7 @@ Window {
 
     // Every remote button arrives here as a key, and is turned into one of six
     // actions. The TV remote (HDMI-CEC), an IR receiver and the keyboard all arrive as keys
-    // (the kernel keymaps in deploy/rc_keymaps, plus any buttons taught in Settings > Remote buttons).
+    // (the kernel keymaps in deploy/rc_keymaps, plus any buttons taught in Settings > Remote).
     function actionFor(key) {
         switch (key) {
         case Qt.Key_Up: return "up"

@@ -27,7 +27,7 @@ Rectangle {
         { key: "wifi",   title: "Wi-Fi", icon: "📶" },
         { key: "drive",  title: "Movie drive", icon: "💾" },
         { key: "tv",     title: "Back to TV", icon: "📺" },
-        { key: "remote", title: "Remote buttons", icon: "🎮" },
+        { key: "remote", title: "Remote", icon: "🎮" },
         { key: "slides", title: "Slideshow", icon: "🖼" },
         { key: "restart", title: "Restart", icon: "🔄" },
         { key: "leave",  title: "Leave settings", icon: "🏠" }
@@ -113,14 +113,18 @@ Rectangle {
         { kind: "app", title: "Restart Home Movies",
           detail: "If the screen or sound acts up. Back in about 10 seconds." },
         { kind: "device", title: "Restart the whole device",
-          detail: "If restarting Home Movies didn't help. Back in about a minute." }
+          detail: "If restarting Home Movies didn't help. Back in about a minute." },
+        { kind: "off", title: "Turn off the device",
+          detail: "Before unplugging it. To start again: unplug and plug back in (or press its button)." }
     ]
 
     function restartOk() {
         var r = restartRows[restartList.currentIndex]
         if (!r) return
         confirmKind = r.kind
-        confirmText = r.kind === "app" ? "Restart Home Movies?" : "Restart the whole device?"
+        confirmText = r.kind === "app" ? "Restart Home Movies?"
+                    : (r.kind === "off" ? "Turn off the device?\nIt stays off until it is unplugged and plugged back in."
+                                        : "Restart the whole device?")
         overlay = "confirm"
     }
 
@@ -199,7 +203,7 @@ Rectangle {
             busyText = "Restarting Home Movies…"; overlay = "busy"
             backend.restartApp()
         } else {
-            var res = backend.restartDevice()
+            var res = confirmKind === "off" ? backend.powerOff() : backend.restartDevice()
             if (res.ok) { busyText = res.message; overlay = "busy" }
             else showResult(false, res.message)
         }
@@ -588,7 +592,7 @@ Rectangle {
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 30 * theme.u }
                 text: root.overlay === "busy" ? "Please wait"
                       : root.overlay === "confirm"
-                        ? "OK  to restart        BACK  to cancel"
+                        ? (root.confirmKind === "off" ? "OK  to turn off        BACK  to cancel" : "OK  to restart        BACK  to cancel")
                       : "Press any button"
                 color: theme.dim; font.pixelSize: 36 * theme.u; font.family: theme.font
             }

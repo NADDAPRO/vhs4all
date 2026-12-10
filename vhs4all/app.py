@@ -902,6 +902,22 @@ class Backend(QObject):
         self.shutdown()
         return {"ok": True, "message": "Restarting…\nHome Movies will be back in about a minute."}
 
+    @Slot(result="QVariantMap")
+    def powerOff(self):
+        """Shut the Pi down cleanly (Settings > Restart > Turn off), so it can be unplugged."""
+        log.warning("Power off requested from Settings")
+        if self.cfg.tv_backend == "mock":
+            return {"ok": False, "message": "Test mode: turning off is only pretended here."}
+        try:
+            r = subprocess.run(["systemctl", "poweroff"], capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return {"ok": False, "message": f"Could not turn off: {e}"}
+        if r.returncode != 0:
+            log.error("systemctl poweroff failed: %s", r.stderr.strip())
+            return {"ok": False, "message": "Could not turn off the device.\nPress the small button on it instead."}
+        self.shutdown()
+        return {"ok": True, "message": "Turning off…\nWait 15 seconds, then it is safe to unplug."}
+
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vhs4all")
