@@ -5,6 +5,8 @@ Wi-Fi password changes, the movie drive moves, or someone on the phone asks "wha
 status page say?". Everything deeper (updates, logs, restarts) is done over SSH, so a
 mis-click on the TV can never break the box.
 
+For a plain-language, printable version for family and staff, see [HELPER-GUIDE.md](HELPER-GUIDE.md).
+
 ## Opening it
 
 On the **Home** screen (or on the "Please plug in the movie drive" screen) press, within 10 seconds:
