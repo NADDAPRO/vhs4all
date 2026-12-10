@@ -33,7 +33,7 @@ Item {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         id: header
         anchors { top: parent.top; left: parent.left; topMargin: 36 * theme.u; leftMargin: 90 * theme.u }
         text: "Home Movies"; color: theme.text
@@ -69,7 +69,7 @@ Item {
                     fillMode: Image.PreserveAspectCrop; asynchronous: true
                     sourceSize.width: 480
                 }
-                Text {
+                Text { textFormat: Text.PlainText;
                     anchors.centerIn: parent; visible: modelData.thumb === ""
                     text: "🎞"; font.pixelSize: 76 * theme.u; font.family: theme.emoji
                 }
@@ -78,13 +78,13 @@ Item {
                 anchors { left: thumbBox.right; leftMargin: 40 * theme.u; right: parent.right
                           rightMargin: 30 * theme.u; verticalCenter: parent.verticalCenter }
                 spacing: 10 * theme.u
-                Text {
+                Text { textFormat: Text.PlainText;
                     width: parent.width; elide: Text.ElideRight
                     text: modelData.title
                     color: sel ? theme.highlightText : theme.text
                     font.pixelSize: 58 * theme.u; font.bold: true; font.family: theme.font
                 }
-                Text {
+                Text { textFormat: Text.PlainText;
                     width: parent.width; visible: text !== ""
                     text: modelData.subtitle
                     color: sel ? theme.highlightText : theme.dim
@@ -94,14 +94,14 @@ Item {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         anchors.centerIn: parent
         visible: list.count === 0
         text: "No movies on the drive yet."
         color: theme.text; font.pixelSize: 72 * theme.u; font.family: theme.font
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         id: hint
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 40 * theme.u }
         text: "▲ ▼  to choose        OK  to open        BACK  to go home"

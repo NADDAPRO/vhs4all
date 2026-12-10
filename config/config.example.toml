@@ -2,8 +2,9 @@
 # /etc/vhs4all/config.toml (Pi). Everything is optional.
 
 [media]
-root = "~/vhs4all-media"        # Pi: "/media/vhs4all" (the USB SSD, mounted read-only)
-movies_subdir = "Movies"
+root = "~/vhs4all-media"        # Pi: "/media/vhs4all". If it has no Movies/Photos folder, USB drives
+                                # under /media, /run/media and /mnt are searched. Settings > Movie drive overrides it.
+movies_subdir = "Movies"           # a folder called "Home Movies" works too
 photos_subdir = "Photos"
 
 [state]
@@ -27,3 +28,19 @@ cable_switch_method = "active-source" # or "set-stream-path" (see architecture d
 [slideshow]
 seconds = 8
 shuffle = false
+
+[settings]
+# Hidden Settings screen (Wi-Fi, movie drive, status) for family or staff: press this
+# sequence on the remote while the Home screen shows. 4+ of: up down left right ok.
+unlock_code = "up up down down left right left right"
+wifi = "auto"                   # "auto": NetworkManager if there is a Wi-Fi adapter, else pretend networks (VM)
+wan_ip_url = "https://api.ipify.org"   # shows the internet address on the Status page; "" = don't look it up
+
+[remote]
+# IR remotes (through an IR receiver) are ignored while the TV shows another input, so a
+# remote used for cable can't move the hidden menu. Needs the HDMI-CEC watcher service;
+# if the TV never says which input is showing, IR simply always works.
+ir_only_on_screen = true
+# Buttons that switch the TV to this box from any input ("kind:scancode"; find codes with
+# sudo python3 -m vhs4all.remote listen). Default: the green button of a Windows MCE remote.
+wake_buttons = ["ir:0x800f040d"]

@@ -1,5 +1,5 @@
-# DRAFT (untested): boot straight into VHS4all on tty1 under cage.
-# Installed by the provisioning script on the Pi; not needed in the dev VM.
+# Boot straight into VHS4all on tty1 under the cage kiosk compositor.
+# Installed by deploy/provision.sh on the Pi; not needed in the dev VM.
 [Unit]
 Description=VHS4all kiosk
 After=systemd-user-sessions.service plymouth-quit-wait.service
@@ -22,7 +22,7 @@ UtmpMode=user
 Environment=QT_QPA_PLATFORM=wayland
 Environment=VHS4ALL_CONFIG=/etc/vhs4all/config.toml
 WorkingDirectory=/opt/vhs4all
-ExecStart=/usr/bin/cage -d -- /usr/bin/python3 -m vhs4all
+ExecStart=/usr/bin/cage -d -- /opt/vhs4all/kiosk-session.sh
 Restart=always
 RestartSec=2
 

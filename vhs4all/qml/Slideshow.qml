@@ -9,6 +9,7 @@ Rectangle {
     property bool paused: false
     property int index: 0
     property bool showA: true
+    property real progress: 0          // 0..1 through this photo's time
     signal back()
     color: "black"
 
@@ -20,7 +21,8 @@ Rectangle {
         var next = showA ? imgB : imgA
         next.source = photos[index]
         showA = !showA
-        timer.restart()
+        progress = 0
+        if (root.running && root.photos.length > 1) clock.restart()
     }
 
     function handle(a) {
@@ -33,7 +35,7 @@ Rectangle {
     onRunningChanged: {
         paused = false
         if (running) { imgA.source = ""; imgB.source = ""; showA = false; show(0) }
-        else { imgA.source = ""; imgB.source = "" }   // free memory
+        else { clock.stop(); imgA.source = ""; imgB.source = "" }   // free memory
     }
 
     Image {
@@ -51,15 +53,29 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: 1200 } }
     }
 
-    Timer {
-        id: timer
-        interval: backend.slideSeconds * 1000
-        running: root.running && !root.paused && root.photos.length > 1
-        repeat: true
-        onTriggered: root.show(root.index + 1)
+    // The photo's time runs as an animation of "progress", which also drives the
+    // little bar; pausing freezes both, and continuing picks up where it left off.
+    NumberAnimation {
+        id: clock
+        target: root; property: "progress"; from: 0; to: 1
+        duration: backend.slideSeconds * 1000
+        paused: running && root.paused
+        onFinished: if (root.running) root.show(root.index + 1)
     }
 
-    Text {
+    // A polite progress bar: short, thin, faint, bottom right, out of the way.
+    Rectangle {
+        visible: root.running && root.photos.length > 1
+        anchors { right: parent.right; bottom: parent.bottom; rightMargin: 60 * theme.u; bottomMargin: 44 * theme.u }
+        width: 220 * theme.u; height: 6 * theme.u; radius: height / 2
+        color: "#26ffffff"
+        Rectangle {
+            width: parent.width * root.progress; height: parent.height; radius: parent.radius
+            color: "#66ffffff"
+        }
+    }
+
+    Text { textFormat: Text.PlainText;
         anchors.centerIn: parent
         visible: root.photos.length === 0
         text: "No photos on the drive yet.\n\nPress BACK to go home."
@@ -72,7 +88,7 @@ Rectangle {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 80 * theme.u }
         width: pausedText.implicitWidth + 100 * theme.u; height: pausedText.implicitHeight + 50 * theme.u
         radius: 24 * theme.u; color: "#cc000000"
-        Text {
+        Text { textFormat: Text.PlainText;
             id: pausedText; anchors.centerIn: parent
             text: "Paused   ·   OK to continue"
             color: "white"; font.pixelSize: 60 * theme.u; font.family: theme.font

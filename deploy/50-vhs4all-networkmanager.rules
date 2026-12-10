@@ -1,0 +1,9 @@
+// Let the kiosk user change Wi-Fi from the Settings screen without a password
+// prompt. Installed to /etc/polkit-1/rules.d/ by deploy/provision.sh.
+// Only the "vhs" user (the kiosk), only NetworkManager actions.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "vhs" &&
+        (action.id.indexOf("org.freedesktop.NetworkManager.") == 0)) {
+        return polkit.Result.YES;
+    }
+});

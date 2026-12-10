@@ -1,0 +1,28 @@
+# IR remotes, as the Pi receives them through an IR receiver (a USB Windows Media Center
+# "eHome" receiver, a GPIO IR sensor, ...). Out of the box this is the Windows MCE remote
+# (RC-6 MCE codes, as in the kernel's rc6_mce keymap) cut down to the buttons the app uses,
+# with OK and Back sent as Enter and Esc like a keyboard. Every other button does nothing.
+#
+# Any other IR remote: Settings > Remote buttons teaches its buttons (all IR protocols are
+# decoded, see deploy/ir/), or find its codes over SSH with
+#   sudo python3 -m vhs4all.remote listen      (or: sudo ir-keytable -t -p all)
+# Installed to /etc/rc_keymaps and loaded for every IR receiver by deploy/provision.sh.
+[[protocols]]
+name = "vhs4all-ir"
+protocol = "rc6"
+variant = "rc6_mce"
+[protocols.scancodes]
+0x800f041e = "KEY_UP"
+0x800f041f = "KEY_DOWN"
+0x800f0420 = "KEY_LEFT"
+0x800f0421 = "KEY_RIGHT"
+0x800f0422 = "KEY_ENTER"       # OK (centre of the arrows)
+0x800f040b = "KEY_ENTER"       # Enter (by the number keys)
+0x800f0423 = "KEY_ESC"         # Back
+0x800f0416 = "KEY_PLAYPAUSE"   # Play
+0x800f0418 = "KEY_PLAYPAUSE"   # Pause
+0x800f046e = "KEY_PLAYPAUSE"   # Play/Pause (newer remotes)
+0x800f0481 = "KEY_PLAYPAUSE"   # Play/Pause
+0x800f0419 = "KEY_STOPCD"      # Stop
+0x800f0414 = "KEY_FASTFORWARD" # >> (30 s forward in a movie)
+0x800f0415 = "KEY_REWIND"      # << (10 s back in a movie)

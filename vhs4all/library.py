@@ -99,6 +99,20 @@ def scan_movies(movies_dir: Path) -> list[Movie]:
     return movies
 
 
+def scan_movie_folders(folders: list[Path]) -> list[Movie]:
+    """Movies from several folders as one list. The first folder's resume keys stay
+    as they were; the others' are prefixed with their folder name, so two tapes with
+    the same file name never share a resume point."""
+    movies = []
+    for i, folder in enumerate(folders):
+        for m in scan_movies(folder):
+            if i:
+                m.key = f"{folder.name}/{m.key}"
+            movies.append(m)
+    movies.sort(key=lambda m: (m.year is None, m.year or 0, m.title.lower()))
+    return movies
+
+
 def scan_photos(photos_dir: Path) -> list[Path]:
     if not photos_dir.is_dir():
         return []

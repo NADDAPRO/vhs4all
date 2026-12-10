@@ -40,14 +40,14 @@ Item {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         id: header
         anchors { top: parent.top; left: parent.left; right: count.left
                   topMargin: 36 * theme.u; leftMargin: 90 * theme.u; rightMargin: 30 * theme.u }
         text: root.info.title || ""; elide: Text.ElideRight; color: theme.text
         font.pixelSize: 64 * theme.u; font.bold: true; font.family: theme.font
     }
-    Text {
+    Text { textFormat: Text.PlainText;
         id: count
         anchors { baseline: header.baseline; right: parent.right; rightMargin: 90 * theme.u }
         visible: (root.info.chapters || []).length > 0
@@ -76,7 +76,7 @@ Item {
             radius: 20 * theme.u
             color: sel ? theme.highlight : (special ? "#2b4566" : theme.tile)
             border.color: sel ? "white" : "transparent"; border.width: 7 * theme.u
-            Text {
+            Text { textFormat: Text.PlainText;
                 id: timeText
                 // Dates mean more to the family than tape positions, so show the
                 // date when the tape's log has them, otherwise the time on the tape.
@@ -92,7 +92,7 @@ Item {
                 id: textCol
                 anchors { left: timeText.right; leftMargin: 40 * theme.u; right: parent.right
                           rightMargin: 30 * theme.u; verticalCenter: parent.verticalCenter }
-                Text {
+                Text { textFormat: Text.PlainText;
                     // The highlighted event shows its whole name (up to 3 lines).
                     width: parent.width; elide: Text.ElideRight
                     wrapMode: sel ? Text.WordWrap : Text.NoWrap
@@ -102,7 +102,7 @@ Item {
                     font.pixelSize: 50 * theme.u; font.family: theme.font
                     font.bold: parent.parent.special
                 }
-                Text {
+                Text { textFormat: Text.PlainText;
                     width: parent.width; elide: Text.ElideRight; visible: text !== ""
                     text: modelData.detail
                     color: sel ? theme.highlightText : theme.dim
@@ -112,7 +112,7 @@ Item {
         }
     }
 
-    Text {
+    Text { textFormat: Text.PlainText;
         id: hint
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 36 * theme.u }
         text: "▲ ▼  to choose        OK  to play from there        BACK  to the list"
