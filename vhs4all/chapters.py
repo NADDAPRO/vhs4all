@@ -163,12 +163,28 @@ def parse_csv(text: str) -> list[Chapter]:
     return _clean(out)
 
 
+def sidecar_candidates(video: Path) -> list[Path]:
+    """Chapter files for a video, best match first, any capitalization:
+    Tape03.txt, Tape03Chapters.txt, "Tape03 Chapters.txt", Tape03_chapters.txt,
+    Tape03-chapters.txt, Tape03.chapters.txt (and .csv for each)."""
+    stem = video.stem.lower()
+    wanted = [stem] + [stem + sep + "chapters" for sep in ("", " ", "_", "-", ".")]
+    try:
+        files = {f.name.lower(): f for f in video.parent.iterdir() if f.is_file()}
+    except OSError:
+        return []
+    out = []
+    for ext in (".txt", ".csv"):
+        for w in wanted:
+            f = files.get(w + ext)
+            if f is not None and f.suffix.lower() == ext and f != video:
+                out.append(f)
+    return out
+
+
 def load_sidecar(video: Path) -> list[Chapter]:
     """Events for a movie from the first chapter file found next to it."""
-    for f in (video.with_suffix(".txt"), video.with_name(video.stem + ".chapters.txt"),
-              video.with_name(video.stem + ".chapters.csv")):
-        if not f.is_file():
-            continue
+    for f in sidecar_candidates(video):
         try:
             text = f.read_text(encoding="utf-8-sig", errors="replace")
         except OSError as e:
