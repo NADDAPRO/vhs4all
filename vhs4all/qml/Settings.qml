@@ -69,6 +69,7 @@ Rectangle {
         for (var i = 0; i < nets.length; i++)
             out.push({ kind: "net", ssid: nets[i].ssid, title: nets[i].ssid, secure: nets[i].secure,
                        signal: nets[i].signal, mark: nets[i].in_use ? "✓" : "",
+                       right: nets[i].wpa3_only ? "WPA3 only" : "",
                        detail: nets[i].in_use ? "Connected now. OK to change its password." : "" })
         out.push({ kind: "other", title: "Other network…", detail: "Type the name of a hidden network" })
         out.push({ kind: "rescan", title: "Look for networks again", detail: "" })

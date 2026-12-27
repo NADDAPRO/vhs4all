@@ -104,6 +104,7 @@ config/
   mpv/          mpv.conf, input.conf (remote keys during playback), scripts/vhs4all.lua ("Paused", event names, Up/Down)
 scripts/        dev-setup-debian.sh, run-kiosk.sh
 deploy/         provision.sh (builds a Pi), vhs4all-kiosk.service (cage on tty1), kiosk-session.sh (sets 1080p60, starts app),
+                vhs4all-wifi.sh (WPA2 / WPA3 / USB adapter switch),
                 polkit rule for Wi-Fi changes, needrestart rule (updates never restart the kiosk)
 tools/          make_sample_media.sh, make_thumbnails.py, import_chapters.py (run on the PC)
 tests/          pytest for library + resume rules

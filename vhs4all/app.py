@@ -628,8 +628,10 @@ class Backend(QObject):
         self._wifi_busy = ""
         self.wifiChanged.emit()
         if isinstance(result, Exception):
+            self.events.add("Wi-Fi: join FAILED: unexpected error", urgent=True)
             self.wifiResult.emit(False, "Could not connect (unexpected error).")
         else:
+            self.events.add(f"Wi-Fi: {'joined' if result.ok else 'join FAILED'} ({result.detail or 'no details'})", urgent=True)
             self.wifiResult.emit(result.ok, result.message)
         self.wifiScan()          # refresh the list and the "connected to" line
 

@@ -4,6 +4,7 @@
 #   git clone https://github.com/NADDAPRO/vhs4all.git && cd vhs4all
 #   sudo deploy/provision.sh                 # build / update the player
 #   sudo deploy/provision.sh --sample-media  # also make a fake movie drive to test with
+#   sudo deploy/provision.sh --wifi=wpa3     # Wi-Fi chip login: wpa2 (default) or wpa3; remembered
 #
 # Safe to re-run: every step checks before it changes anything, so running it again
 # after a `git pull` just updates the app and restarts the kiosk.
@@ -19,10 +20,12 @@ MEDIA_DIR=/media/vhs4all             # the movie drive is mounted here
 SERVICE=vhs4all-kiosk.service
 
 SAMPLE_MEDIA=0
+WIFI_LOGIN=""
 for arg in "$@"; do
   case "$arg" in
     --sample-media) SAMPLE_MEDIA=1 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    --wifi=wpa2|--wifi=wpa3) WIFI_LOGIN="${arg#--wifi=}" ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -268,21 +271,14 @@ else
   echo "first-boot setup hasn't finished yet; run this script again after it has"
 fi
 
-# --- Wi-Fi chip: WPA2 login, not WPA3 ----------------------------------------------------
-# The Pi's Wi-Fi chip (CYW43455) firmware crashes while logging in to networks that offer
-# WPA3 (SAE): "brcmf_cyw_mgmt_tx: TX Auth frame operation is timedout", then "Firmware has
-# halted or crashed", over and over, so the box never stays on Wi-Fi. Turning off the
-# chip's SAE and firmware-supplicant features makes it log in with WPA2, which every
-# WPA2/WPA3 network accepts. Takes effect after a power cut (a reboot doesn't reset the chip).
-step "Wi-Fi chip (WPA2 login)"
-WIFI_CONF=/etc/modprobe.d/vhs4all-brcmfmac.conf
-WIFI_LINE="options brcmfmac feature_disable=0x82000"
-if [ "$(cat "$WIFI_CONF" 2>/dev/null)" != "$WIFI_LINE" ]; then
-  printf '%s\n' "$WIFI_LINE" > "$WIFI_CONF"
-  echo "set; unplug the power for 10 s to apply"
-else
-  echo "already set"
-fi
+# --- Wi-Fi chip: WPA2 or WPA3 login ------------------------------------------------------
+# The Pi's Wi-Fi chip (CYW43455) can crash while logging in with WPA3 (SAE), so WPA2 is the
+# default; every WPA2/WPA3 network accepts it, a WPA3-only network doesn't. The choice is kept
+# when this script runs again. Change it any time, offline: sudo vhs4all-wifi wpa3 | wpa2.
+# Takes effect after a power cut (a reboot doesn't reset the chip). See deploy/vhs4all-wifi.sh.
+step "Wi-Fi chip login"
+install -D -m 755 "$REPO/deploy/vhs4all-wifi.sh" /usr/local/sbin/vhs4all-wifi
+/usr/local/sbin/vhs4all-wifi "${WIFI_LOGIN:-keep}"
 
 # --- Go easy on the SD card --------------------------------------------------------------
 # Already true on Pi OS: / is mounted noatime, /tmp is RAM, swap is zram (RAM), and the

@@ -25,6 +25,7 @@ class Network:
     signal: int              # 0-100
     secure: bool
     in_use: bool = False
+    wpa3_only: bool = False  # every access point with this name refuses WPA2
 
 
 @dataclass
@@ -41,6 +42,7 @@ class WifiStatus:
 class ConnectResult:
     ok: bool
     message: str
+    detail: str = ""         # for the event log: security type and nmcli's own words, no password
 
 
 class Wifi:
@@ -71,7 +73,14 @@ def _merge(nets: list[Network]) -> list[Network]:
             cur.in_use = cur.in_use or n.in_use
             cur.signal = max(cur.signal, n.signal)
             cur.secure = cur.secure or n.secure
+            cur.wpa3_only = cur.wpa3_only and n.wpa3_only
     return sorted(best.values(), key=lambda n: (not n.in_use, -n.signal, n.ssid.lower()))
+
+
+def is_wpa3_only(security: str) -> bool:
+    """nmcli's SECURITY column: "WPA2 WPA3" takes both logins, a lone "WPA3" doesn't."""
+    words = security.split()
+    return "WPA3" in words and not {"WPA1", "WPA2", "802.1X"} & set(words)
 
 
 def split_terse(line: str) -> list[str]:
@@ -158,7 +167,7 @@ class NmcliWifi(Wifi):
             except ValueError:
                 sig = 0
             sec = f[3].strip() not in ("", "--")
-            nets.append(Network(f[1], sig, sec, f[0].strip() == "*"))
+            nets.append(Network(f[1], sig, sec, f[0].strip() == "*", is_wpa3_only(f[3])))
         return _merge(nets)
 
     def scan(self) -> list[Network]:
@@ -195,12 +204,14 @@ class NmcliWifi(Wifi):
                 return u
         return ""
 
-    def _rejoin(self, uuid: str, password: str) -> subprocess.CompletedProcess | None:
+    def _rejoin(self, uuid: str, password: str, key_mgmt: str = "wpa-psk") -> subprocess.CompletedProcess | None:
         """Join a network that is saved already, with a (possibly new) password.
 
         `nmcli device wifi connect` can't update a profile that has no key-mgmt
         set, which is how Raspberry Pi Imager saves the first network ("property
         is missing"), so set the security fields on the profile and bring it up.
+        key_mgmt matters: NetworkManager before 1.58 thinks a "wpa-psk" profile doesn't
+        fit a WPA3-only network, so it would never rejoin by itself after a power cut.
         If that fails, put the old password back so the box keeps working."""
         old = None
         if password:
@@ -209,7 +220,7 @@ class NmcliWifi(Wifi):
             if g is not None and g.returncode == 0:
                 old = (g.stdout.splitlines() + ["", ""])[:2]
             m = self._run(["connection", "modify", "uuid", uuid,
-                           "802-11-wireless-security.key-mgmt", "wpa-psk",
+                           "802-11-wireless-security.key-mgmt", key_mgmt,
                            "802-11-wireless-security.psk", password], timeout=15)
             if m is None or m.returncode != 0:
                 return m
@@ -222,7 +233,7 @@ class NmcliWifi(Wifi):
             self._run(["--wait", "45", "connection", "up", "uuid", uuid], timeout=60)
         return r
 
-    def _make_permanent(self, uuid: str, password: str) -> None:
+    def _make_permanent(self, uuid: str, password: str, wpa3_only: bool = False) -> None:
         """Make the joined network work after a reboot, for the whole machine.
 
         A profile created by a non-root user (the app runs as the kiosk user) is
@@ -236,6 +247,8 @@ class NmcliWifi(Wifi):
         if password:
             args += ["802-11-wireless-security.psk-flags", "0",
                      "802-11-wireless-security.psk", password]
+            if wpa3_only:
+                args += ["802-11-wireless-security.key-mgmt", "sae"]
         m = self._run(args, timeout=15)
         if m is None or m.returncode != 0:
             log.warning("Could not save Wi-Fi profile for after a reboot: %s",
@@ -258,8 +271,12 @@ class NmcliWifi(Wifi):
         updates it with the new password."""
         before = set(self.wifi_profiles())
         existing = self._profile_for(ssid, before)
+        net = next((n for n in self._list(rescan=False) if n.ssid == ssid), None)
+        wpa3_only = net is not None and net.wpa3_only
+        seen = "not in the last scan" if net is None else \
+            f"{'WPA3 only' if wpa3_only else 'password' if net.secure else 'open'}, signal {net.signal}%"
         if existing:
-            r = self._rejoin(existing, password)
+            r = self._rejoin(existing, password, "sae" if wpa3_only else "wpa-psk")
         else:
             args = ["--wait", "45", "device", "wifi", "connect", ssid]
             if password:
@@ -270,16 +287,19 @@ class NmcliWifi(Wifi):
         if r is not None and r.returncode == 0:
             keep = self.active_profile()
             if keep:
-                self._make_permanent(keep, password)
+                self._make_permanent(keep, password, wpa3_only)
                 self._delete(u for u in self.wifi_profiles() if u != keep)
             log.info("Joined Wi-Fi %r; it is now the only saved network", ssid)
-            return ConnectResult(True, f"Connected to {ssid}.")
+            return ConnectResult(True, f"Connected to {ssid}.", seen)
         # Failed: drop a profile this attempt created (wrong password), keep the old ones.
         self._delete(u for u in self.wifi_profiles() if u not in before)
         if r is None:
-            return ConnectResult(False, "The network didn't answer in time. Try again.")
+            return ConnectResult(False, "The network didn't answer in time. Try again.", f"{seen}; no answer")
         log.warning("Joining %r failed (%s): %s", ssid, r.returncode, r.stderr.strip())
-        return ConnectResult(False, friendly_error(r.stderr))
+        message = friendly_error(r.stderr)
+        if wpa3_only:
+            message += " (This network accepts WPA3 only.)"
+        return ConnectResult(False, message, f"{seen}; {' '.join(r.stderr.split())[:200]}")
 
 
 class MockWifi(Wifi):
@@ -293,7 +313,7 @@ class MockWifi(Wifi):
         self.nets = [
             Network("Building WiFi", 72, True),
             Network("Building-Guest", 64, False),
-            Network("Room 214 Printer", 41, True),
+            Network("Room 214 Printer", 41, True, wpa3_only=True),
             Network("NETGEAR-5G", 30, True),
             Network("xfinitywifi", 18, False),
         ]
@@ -306,7 +326,7 @@ class MockWifi(Wifi):
 
     def scan(self) -> list[Network]:
         time.sleep(self.delay)
-        return _merge([Network(n.ssid, n.signal, n.secure, n.ssid == self.current) for n in self.nets])
+        return _merge([Network(n.ssid, n.signal, n.secure, n.ssid == self.current, n.wpa3_only) for n in self.nets])
 
     def connect(self, ssid: str, password: str = "", hidden: bool = False) -> ConnectResult:
         time.sleep(self.delay * 2)

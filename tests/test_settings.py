@@ -101,12 +101,15 @@ class _FakeNmcli:
         self.km = {u: ("" if u in imager else "wpa-psk") for u in saved}
         self.active = active
         self.good = good_password
+        self.networks = ""          # what `device wifi list` prints
         self.permanent = set()      # system-wide profile with the password stored in it
 
     def run(self, args, timeout=0):
         from subprocess import CompletedProcess
         ok = lambda out="": CompletedProcess(args, 0, out, "")
         fail = lambda err: CompletedProcess(args, 4, "", err)
+        if "list" in args:
+            return ok(self.networks)
         if args[:3] == ["-t", "-f", "UUID,TYPE"]:
             uuids = [self.active] if "--active" in args else list(self.saved)
             return ok("".join(f"{u}:802-11-wireless\n" for u in uuids if u))
@@ -176,6 +179,37 @@ def test_wrong_new_password_keeps_the_old_one():
     fake = _FakeNmcli({"u-home": "Home"}, active="u-home", imager={"u-home"})
     assert not _nm(fake).connect("Home", "wrong").ok
     assert fake.psk["u-home"] == "right" and fake.saved == {"u-home": "Home"}
+
+
+def test_wpa3_only_detection():
+    from vhs4all.wifi import Network, _merge, is_wpa3_only
+    assert is_wpa3_only("WPA3")
+    assert not any(map(is_wpa3_only, ("WPA2 WPA3", "WPA2", "WPA1 WPA2", "WPA3 802.1X", "", "--")))
+    # One access point of the building still takes WPA2: not WPA3-only.
+    assert not _merge([Network("A", 30, True, wpa3_only=True), Network("A", 70, True)])[0].wpa3_only
+
+
+def test_wpa3_only_network_is_saved_as_sae():
+    # NetworkManager < 1.58 never rejoins a WPA3-only network from a wpa-psk profile.
+    for saved in ({"u-home": "Home"}, {"u-fac": "Facility"}):       # new, and saved earlier as WPA2
+        fake = _FakeNmcli(saved, active="")
+        fake.networks = " :Facility:70:WPA3\n"
+        assert _nm(fake).connect("Facility", "right").ok
+        assert list(fake.saved.values()) == ["Facility"] and list(map(fake.km.get, fake.saved)) == ["sae"]
+
+
+def test_mixed_network_stays_wpa_psk():
+    fake = _FakeNmcli({"u-fac": "Facility"}, active="")
+    fake.networks = " :Facility:70:WPA2 WPA3\n"
+    assert _nm(fake).connect("Facility", "right").ok and fake.km["u-fac"] == "wpa-psk"
+
+
+def test_failed_wpa3_join_restores_profile_and_says_so():
+    fake = _FakeNmcli({"u-fac": "Facility"}, active="u-fac")
+    fake.networks = "*:Facility:70:WPA3\n"
+    r = _nm(fake).connect("Facility", "wrong")
+    assert not r.ok and "WPA3 only" in r.message and "wrong" not in r.detail
+    assert fake.km["u-fac"] == "wpa-psk" and fake.psk["u-fac"] == "right"
 
 
 def test_joined_network_survives_a_reboot():
