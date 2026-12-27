@@ -3,6 +3,7 @@ library, resume, player and tv modules know nothing about Qt."""
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import json
 import logging
 import random
@@ -28,6 +29,7 @@ from .media import Prefs, auto_root, describe, find_media_folders
 from .player import MpvPlayer, PlaybackResult
 from . import remote as remote_mod
 from . import cecwatch
+from .eventlog import EventLog, uptime
 from .resume import ResumeStore
 from .tv import make_tv, tv_port_rows
 from .wifi import make_wifi, valid_ssid
@@ -64,6 +66,7 @@ class Backend(QObject):
         self.resume = ResumeStore(cfg.state_dir)
         self.player = MpvPlayer(cfg.mpv_binary, cfg.mpv_config_dir, cfg.hwdec, cfg.mpv_extra_args)
         self.tv = make_tv(cfg)
+        self.events = EventLog(cfg.state_dir)
         self._movies: list[Movie] = []
         self._photos: list[str] = []
         self._drive_ok = False
@@ -105,7 +108,7 @@ class Backend(QObject):
         self.remote_mock = cfg.tv_backend == "mock"
         if self.remote_mock:          # dev VM: a pretend receiver fed by keyboard keys
             fake = remote_mod.Receiver("rc-test", "ir", "test", "test mode: keyboard keys", Path("/dev/null"))
-            self.remote = remote_mod.Remote(self.prefs, find=lambda: [fake], apply_one=lambda rx, m: True)
+            self.remote = remote_mod.Remote(self.prefs, find=lambda: [fake], apply_one=lambda rx, m, muted=False: True)
         else:
             self.remote = remote_mod.Remote(self.prefs)
         self._receivers: list = []
@@ -120,7 +123,9 @@ class Backend(QObject):
         self._wake_learn = (0.0, 0.0)      # (ignore presses before, give up at) while teaching it
         self._screen_state: dict = {}
         self._trust_after = 0.0          # a CEC button proved we're on screen: ignore older "not"
+        self._freeze_file = None
         if not self.remote_mock:
+            self._start_freeze_guard()
             self._listener.start()       # raw presses: the wake button, and proof we're on screen
             self._screen_timer = QTimer(self, interval=1000, timeout=self._check_screen)
             self._screen_timer.start()
@@ -215,7 +220,26 @@ class Backend(QObject):
 
     # --- actions --------------------------------------------------------
 
+    # If the UI thread freezes, no remote button works and only pulling the plug would help.
+    # So: no heartbeat for this long -> Python writes where it hung to freeze.txt and exits,
+    # and systemd starts the app again (Restart=always). The timer is a C thread inside
+    # Python, so it works even when every Python thread is stuck.
+    FREEZE_SECONDS = 180
+
+    def _start_freeze_guard(self):
+        path = Path(self.cfg.state_dir) / "freeze.txt"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.exists() and path.stat().st_size:
+                self.events.add("the app had frozen earlier and was restarted: see freeze.old.txt", urgent=True)
+                os.replace(path, path.with_name("freeze.old.txt"))
+            self._freeze_file = open(path, "w", encoding="utf-8")
+        except OSError as e:
+            log.warning("Freeze guard off: %s", e)
+
     def _beat(self):
+        if self._freeze_file:
+            faulthandler.dump_traceback_later(self.FREEZE_SECONDS, exit=True, file=self._freeze_file)
         diagnostics.write_heartbeat({"screen": self._screen, "playing": self._playing is not None,
                                      "media": str(self.cfg.media_root), "drive_ok": self._drive_ok})
 
@@ -429,11 +453,12 @@ class Backend(QObject):
 
     @Slot()
     def backToTv(self):
+        self.events.add(f"Back to TV: HDMI {self.tv.cable_port}")
         ok = self.tv.switch_to_cable()
         self._on_cable = True
         self.onCableChanged.emit()
         if not ok:
-            log.error("Switch to cable failed")
+            self.events.add("Back to TV FAILED", urgent=True)
 
     @Slot(result=bool)
     def wake(self) -> bool:
@@ -443,10 +468,45 @@ class Backend(QObject):
         "Watching TV" screen to dismiss."""
         if not self._on_cable:
             return False
-        self._bg(self.tv.switch_to_pi, lambda _result: None)
+        self.bring_up("a button after Back to TV")
         self._on_cable = False
         self.onCableChanged.emit()
         return True
+
+    RESTART_MIN_UPTIME = 600
+
+    def bring_up(self, why: str) -> None:
+        """Switch the TV to this box, in the background. Why and how it went are recorded,
+        so that "the button did nothing" can be looked into later, even after a power cut."""
+        self.events.add(f"{why}: asking the TV to show this box (it was showing: {self._showing_text()})",
+                        urgent=True)
+        self._bg(self.tv.switch_to_pi, lambda result: self._brought_up(why, result))
+
+    def _brought_up(self, why: str, result) -> None:
+        self.events.add(f"{why}: result: {result}", urgent=True)
+        # Last resort, what pulling the plug would do: only a restart makes the kernel ask the
+        # TV for its HDMI address again. Only after someone pressed a button to get here, never
+        # during a movie, and never twice in a row.
+        if (self.tv.address_lost and why != "power-on" and not self._playing
+                and uptime() > self.RESTART_MIN_UPTIME):
+            self.events.add("restarting the device to get the HDMI address back", urgent=True)
+            self.events.flush()
+            answer = self.restartDevice()
+            if not answer["ok"]:
+                self.events.add(f"could not restart: {answer['message']}", urgent=True)
+
+    def started(self) -> None:
+        """The box was just plugged in: show it on the TV. If only the app restarted (crash,
+        update) leave the TV alone: they may be watching something else, or it may be off."""
+        up = uptime()
+        self.events.add(f"app started, version {_installed_version()}", urgent=True)
+        if self.tv.is_mock or up < 300:
+            self.bring_up("power-on")
+
+    def _showing_text(self) -> str:
+        st = self._screen_state
+        return {True: "this box", False: "another input"}.get(st.get("on_screen"), "not known") \
+            + (f", {st['active']}" if st.get("active") else "")
 
     # --- settings screen ------------------------------------------------------
 
@@ -501,6 +561,8 @@ class Backend(QObject):
             self._diag = [{"section": "Problem", "label": "Status", "value": str(facts), "status": "bad"}]
             self._diag_summary = ("Could not read the status", "bad")
         else:
+            pressed = self.events.last("Home Movies button")
+            facts.append(diagnostics.Fact("Health", "Home Movies button", pressed or "Not pressed yet"))
             self._diag = [vars(f) for f in facts]
             self._diag_summary = diagnostics.summary(facts)
         self.diagnosticsChanged.emit()
@@ -676,8 +738,11 @@ class Backend(QObject):
         if self._learner and self._learner.active:
             self._learner.cancel()          # never leave buttons under test switched on
         self._listener.stop()
+        self.tv.cancel_switch()
+        faulthandler.cancel_dump_traceback_later()
         if self._playing:
             self.player.stop()
+        self.events.flush()
 
     # --- Settings > Remote buttons ----------------------------------------------
 
@@ -686,6 +751,7 @@ class Backend(QObject):
         titles = [r.title for r in rxs]
         if titles != [r.title for r in self._receivers]:
             self._receivers = rxs
+            self.events.add("receivers: " + (", ".join(titles) or "NONE"), urgent=not titles)
             self.remoteChanged.emit()
 
     @Property("QVariantMap", notify=remoteChanged)
@@ -746,8 +812,15 @@ class Backend(QObject):
 
     def _check_screen(self):
         st = cecwatch.read_state()
+        if not self._listener.running:
+            self.events.add("the remote listener had stopped; started again", urgent=True)
+            self._listener.start()
         if st != self._screen_state:
-            self._screen_state = st
+            old, self._screen_state = self._screen_state, st
+            if (st.get("active"), st.get("own")) != (old.get("active"), old.get("own")):
+                self.events.add(f"TV shows: {self._showing_text()} (this box is {st.get('own')})")
+            if st.get("standby") and st.get("standby") != old.get("standby"):
+                self.events.add("TV turned off")
             self.remoteChanged.emit()
         hidden = (self.cfg.remote_ir_only_on_screen and st.get("on_screen") is False
                   and float(st.get("time") or 0) > self._trust_after
@@ -774,13 +847,15 @@ class Backend(QObject):
         if self._wake_learn[1]:
             self._wake_pressed(kind, int(scancode))
             return
-        if self.remote.muted and remote_mod.Button(kind, int(scancode)) in self.wake_buttons():
-            log.info("Remote: wake button: switching the TV to this box")
+        teaching = self._learner and self._learner.active
+        if not teaching and remote_mod.Button(kind, int(scancode)) in self.wake_buttons():
+            # Always, even if we believe we are on screen already: that belief can be wrong
+            # (see cecwatch.py), and asking again does no harm when it's right.
             self._trust_after = time.time()
             self.remote.set_muted(False)
             self._on_cable = False
             self.onCableChanged.emit()
-            self._bg(self.tv.switch_to_pi, lambda _result: None)
+            self.bring_up("Home Movies button")
             self.remoteChanged.emit()
             return
         ln = self._learner
@@ -919,6 +994,13 @@ class Backend(QObject):
         return {"ok": True, "message": "Turning off…\nWait 15 seconds, then it is safe to unplug."}
 
 
+def _installed_version() -> str:
+    try:
+        return (config_mod.REPO_DIR / "VERSION").read_text(encoding="utf-8").strip() or __version__
+    except OSError:
+        return __version__
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vhs4all")
     ap.add_argument("--config", help="path to config.toml")
@@ -943,7 +1025,7 @@ def main(argv: list[str] | None = None) -> int:
 
     backend = Backend(cfg)
     backend.tv.setup()
-    backend.tv.switch_to_pi()          # booted: grab the TV
+    backend.started()
 
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)

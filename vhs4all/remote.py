@@ -332,7 +332,19 @@ class Listener:
     def stop(self):
         self._stop.set()
 
+    @property
+    def running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
     def _run(self):
+        while not self._stop.is_set():
+            try:
+                self._listen()
+            except Exception:       # must never go deaf: the wake button depends on this thread
+                log.exception("Remote: listening failed; starting again in 2 s")
+                self._stop.wait(2)
+
+    def _listen(self):
         fds: dict[int, Receiver] = {}
         last: dict[str, tuple[int, float]] = {}
         next_scan = 0.0

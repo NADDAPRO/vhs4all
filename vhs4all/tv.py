@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 import re
 import subprocess
+import threading
+import time
 from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
@@ -32,6 +34,25 @@ def port_of(address: str) -> int:
         return int(address.split(".")[0], 16)
     except (ValueError, IndexError):
         return 0
+
+
+NO_ADDRESS = "f.f.f.f"        # what the kernel says while the TV isn't giving the HDMI port an address
+
+
+def parse_adapter(text: str) -> tuple[str | None, bool]:
+    """Plain `cec-ctl -d DEV` output -> (own physical address or None, registered on the bus)."""
+    pa = re.search(r"Physical Address\s*:\s*([0-9a-f.]+)", text, re.I)
+    mask = re.search(r"Logical Address Mask\s*:\s*0x([0-9a-f]+)", text, re.I)
+    addr = pa.group(1).lower() if pa else None
+    return (None if addr == NO_ADDRESS else addr), (int(mask.group(1), 16) != 0 if mask else True)
+
+
+def tx_ok(text: str | None) -> bool:
+    """Did the message go out and (unless a broadcast) get acknowledged? cec-ctl exits 0 either
+    way: when the kernel refuses a message (no HDMI address) the "Sequence:" line is missing,
+    and when nobody acknowledged it there is a "Tx, Not Acknowledged ..." line."""
+    return bool(text) and "Sequence:" in text and not re.search(
+        r"\bTx,.*(Not Acknowledged|Max Retries|Low Drive|Error|Timeout|Aborted)", text)
 
 
 def port_address(port: int) -> str:
@@ -85,6 +106,7 @@ def tv_port_rows(devices: list[HdmiDevice], chosen: int, own: int, scanned: bool
 class TvControl:
     name = "base"
     is_mock = False
+    address_lost = False
 
     def __init__(self, cable_pa: str = "1.0.0.0"):
         self.cable_pa = cable_pa
@@ -108,8 +130,13 @@ class TvControl:
         """Devices on the TV's HDMI inputs (only those that speak CEC show up)."""
         return []
 
-    def switch_to_pi(self) -> bool:
+    def switch_to_pi(self) -> str:
+        """Ask the TV to show this box. May take a while (a TV that is waking up): run it on a
+        worker thread. Returns one line for the event log: what happened."""
         raise NotImplementedError
+
+    def cancel_switch(self) -> None:
+        """The person chose something else: a switch_to_pi still under way must not go on."""
 
     def switch_to_cable(self) -> bool:
         raise NotImplementedError
@@ -127,9 +154,9 @@ class MockTv(TvControl):
         return [HdmiDevice(1, "1.0.0.0", "Cable Box", "Tuner"),
                 HdmiDevice(3, "3.0.0.0", "Home Movies", "Playback")]
 
-    def switch_to_pi(self) -> bool:
+    def switch_to_pi(self) -> str:
         log.info("[mock TV] switch input -> Pi")
-        return True
+        return "pretend TV switched"
 
     def switch_to_cable(self) -> bool:
         log.info("[mock TV] switch input -> HDMI %s", self.cable_port)
@@ -145,6 +172,10 @@ class CecTv(TvControl):
         self.device = device
         self.method = method
         self.own_pa: str | None = None
+        self.address_lost = False           # the last switch gave up: no HDMI address to announce
+        self._turn = 0                      # the newest switch request; older ones stop
+        self._turn_lock = threading.Lock()
+        self._busy = threading.Lock()       # one switch at a time
 
     @property
     def own_port(self) -> int:
@@ -164,22 +195,80 @@ class CecTv(TvControl):
 
     def setup(self) -> None:
         out = self._run("--playback", "--osd-name", "Home Movies")
-        m = re.search(r"Physical Address\s*:\s*([0-9a-f.]+)", out or "", re.I)
-        self.own_pa = m.group(1) if m else None
+        self.own_pa = parse_adapter(out or "")[0] or self.own_pa
         log.info("CEC ready, own physical address %s", self.own_pa)
+
+    def _adapter(self) -> tuple[str | None, bool]:
+        pa, registered = parse_adapter(self._run() or "")
+        self.own_pa = pa or self.own_pa
+        return pa, registered
 
     def scan(self) -> list[HdmiDevice]:
         return parse_scan(self._run("-S", timeout=45) or "")
 
-    def switch_to_pi(self) -> bool:
-        if not self.own_pa:
-            self.setup()
-        ok = self._run("--to", "0", "--image-view-on") is not None
-        if self.own_pa:
-            ok = self._run("--to", "15", "--active-source", f"phys-addr={self.own_pa}") is not None and ok
-        return ok
+    ADDRESS_WAIT = 20.0      # a TV waking from standby can take this long to answer
+    REPEAT_AFTER = 3.0
+
+    def cancel_switch(self) -> None:
+        with self._turn_lock:
+            self._turn += 1
+
+    def _wake_tv(self) -> str:
+        """"Image View On": the TV turns on if it is in standby."""
+        out = self._run("--to", "0", "--image-view-on")
+        return "cec-ctl failed" if out is None else ("TV answered" if tx_ok(out) else "TV did not answer")
+
+    def switch_to_pi(self) -> str:
+        """Wake the TV, then announce this box as the active source.
+
+        Nothing learned at start-up is trusted here: the TV may have been off, unplugged or
+        moved to another HDMI port since. In standby some TVs take the HDMI address away and
+        only hear "Image View On", so that goes first (kernel docs, admin-guide/media/cec);
+        then wait for the address, register again if the kernel has lost that, announce, and
+        announce once more, because broadcasts aren't acknowledged and a TV that is still
+        starting up can miss the first."""
+        with self._turn_lock:
+            self._turn += 1
+            turn = self._turn
+        with self._busy:
+            if turn != self._turn:
+                return "replaced by a newer press"
+            self.address_lost = False
+            before, registered = self._adapter()
+            notes = [f"address {before or 'none'}" + ("" if registered else ", not registered"), self._wake_tv()]
+            give_up = time.monotonic() + self.ADDRESS_WAIT
+            pa = before
+            while not (pa and registered):
+                if pa:
+                    self.setup()
+                    if notes[-1] != "registered again":
+                        notes.append("registered again")
+                if turn != self._turn:
+                    return "; ".join(notes + ["stopped: something else was chosen"])
+                if time.monotonic() >= give_up:
+                    # The kernel reads the address when the TV's HDMI signal comes back; if that
+                    # one read fails it doesn't try again, and refuses to announce anything.
+                    self.address_lost = True
+                    return "; ".join(notes + [f"GAVE UP: no HDMI address from the TV in {self.ADDRESS_WAIT:.0f} s"])
+                time.sleep(1)
+                pa, registered = self._adapter()
+            for attempt in (1, 2):
+                if attempt == 2:
+                    end = time.monotonic() + self.REPEAT_AFTER
+                    while time.monotonic() < end:
+                        if turn != self._turn:
+                            return "; ".join(notes + ["not repeated: something else was chosen"])
+                        time.sleep(0.05)
+                    self._wake_tv()
+                out = self._run("--to", "15", "--active-source", f"phys-addr={pa}")
+                notes.append(f"announced {pa}" if tx_ok(out) else "ANNOUNCE FAILED")
+            out = self._run("--to", "0", "--give-device-power-status") or ""
+            m = re.search(r"pwr-state:\s*(\S+)", out)
+            notes.append(f"TV power: {m.group(1) if m else 'no answer'}")
+            return "; ".join(notes)
 
     def switch_to_cable(self) -> bool:
+        self.cancel_switch()
         log.info("Back to TV: HDMI %s (%s, %s)", self.cable_port, self.cable_pa, self.method)
         if self.method == "set-stream-path":
             return self._run("--to", "15", "--set-stream-path", f"phys-addr={self.cable_pa}") is not None

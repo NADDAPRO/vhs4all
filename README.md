@@ -97,6 +97,7 @@ vhs4all/
   tv.py         TvControl: MockTv (VM) / CecTv (Pi, cec-ctl; untested on the Samsung)
   wifi.py       Wi-Fi list/join: NmcliWifi (NetworkManager) / MockWifi (VM)
   media.py      finds the movie drive (automatic or picked in Settings), settings.json
+  eventlog.py     small diary that survives a power cut; `python3 -m vhs4all.eventlog` over SSH
   diagnostics.py  Status page facts + heartbeat; also `python3 -m vhs4all.diagnostics` over SSH
 config/
   config.example.toml

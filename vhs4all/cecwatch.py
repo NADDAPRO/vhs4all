@@ -12,6 +12,9 @@ message needs CEC "monitor" mode (CAP_NET_ADMIN), so this runs as its own small 
 
 Fails open: until the TV has said otherwise, the answer is "unknown", and the app treats
 "unknown" like "on screen", so a TV that never says anything can't make the remote go dead.
+The answer can also be wrong: a TV may say nothing when it is turned off on one input and on
+again on another, and our own "show me" message counts even if the TV ignored it. So it may
+only ever mute the arrows; the "Go to Home Movies" button must work whatever it says.
 No Qt in here.
 """
 from __future__ import annotations
@@ -62,6 +65,7 @@ class Watch:
     def __init__(self, own: str | None = None):
         self.own = own if own and own != NO_ADDRESS else None
         self.active: str | None = None
+        self.standby: float | None = None      # when the TV last said it was turning off
         self._msg: str | None = None
 
     @property
@@ -82,6 +86,9 @@ class Watch:
         m = _HEAD.match(line)
         if m:
             self._msg = m.group(2).upper()
+            if self._msg == "STANDBY" and line.lower().startswith("received from tv"):
+                self.standby = time.time()      # for the event log only
+                return True
             return False
         m = _ARG.match(line)
         if m and self._msg in SHOWING and m.group(1).lower() == SHOWING[self._msg]:
@@ -94,7 +101,7 @@ class Watch:
 
     def state(self) -> dict:
         return {"on_screen": self.on_screen, "active": self.active, "own": self.own,
-                "time": time.time()}
+                "standby": self.standby, "time": time.time()}
 
 
 def read_state(path: Path = STATE_FILE) -> dict:

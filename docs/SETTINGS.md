@@ -176,3 +176,38 @@ looks like a crash to the people watching.
 - To see the screen from afar (cage is a wlroots compositor, so `grim` works):
   `sudo -u vhs XDG_RUNTIME_DIR=/run/user/$(id -u vhs) WAYLAND_DISPLAY=wayland-0 grim /tmp/screen.png`
   then copy it with `scp`.
+
+## "The remote button did nothing": the event log
+
+The journal is in RAM, so it is gone once someone pulls the plug. The app therefore keeps a small
+diary on the card (`events.log`, at most two files of 200 KB, normally a handful of writes a day):
+starts, every press of the "Go to Home Movies" button with what the TV answered, TV input changes,
+receivers coming and going, and freezes. It does not record what is watched.
+
+    cd /opt/vhs4all && sudo python3 -m vhs4all.eventlog
+
+Without internet the date can be wrong after a power cut, so each line also has the time since
+power-on. The last press is on the Status page too (Health > Home Movies button), to read out or
+photograph.
+
+What to look for after a press:
+
+| The line says | Meaning |
+|---|---|
+| no line at all | the press never reached the app: remote, receiver, or the button isn't taught |
+| `announced ...; TV power: on`, but the TV stayed put | the TV heard it and ignored it: TV setting or model |
+| `TV did not answer` | HDMI-CEC is off on the TV (Samsung: Anynet+), or the cable |
+| `GAVE UP: no HDMI address` | the TV's HDMI signal didn't come back; the box restarts itself to recover |
+
+## Updating a box that has no internet
+
+Nothing is downloaded if the packages are already there. Bring a laptop with an up-to-date clone.
+Either join the box to a phone hotspot (Settings > Wi-Fi) and update as usual, or connect the
+laptop and the box with a network cable, share the laptop's connection (Windows: "Internet
+Connection Sharing" on the Ethernet port) and use SSH. From the laptop's clone:
+
+    git push ssh://USER@BOX/home/USER/vhs4all HEAD:refs/heads/update
+
+then on the box:
+
+    cd ~/vhs4all && git checkout update && sudo deploy/provision.sh && sudo reboot

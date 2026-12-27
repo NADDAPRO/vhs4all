@@ -317,6 +317,19 @@ for t in apt-daily.timer apt-daily-upgrade.timer man-db.timer; do
 done
 echo "journal in RAM (64 MB max); no background rewrites of the card"
 
+# --- Hardware watchdog ---------------------------------------------------------------------
+# If the whole system locks up, the Pi's own watchdog chip restarts it after a minute, instead
+# of someone having to pull the plug. (A frozen app is handled by the app itself, see app.py.)
+# Read by systemd at boot, so it applies from the next restart.
+step "Hardware watchdog"
+install -d /etc/systemd/system.conf.d
+cat > /etc/systemd/system.conf.d/60-vhs4all-watchdog.conf <<'EOF'
+# VHS4all: restart the Pi if the system stops responding for a minute.
+[Manager]
+RuntimeWatchdogSec=1min
+EOF
+echo "on from the next restart"
+
 # --- Movie drive: plug in a USB drive and it appears ------------------------------------
 # udev mounts the first USB drive read-only at $MEDIA_DIR (the app's media folder); pulling
 # it out unmounts it. Whatever is in $MEDIA_DIR on the SD card (e.g. --sample-media) is
