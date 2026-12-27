@@ -107,6 +107,7 @@ class TvControl:
     name = "base"
     is_mock = False
     address_lost = False
+    announced_ok = False                # the last switch request did go out
 
     def __init__(self, cable_pa: str = "1.0.0.0"):
         self.cable_pa = cable_pa
@@ -172,7 +173,7 @@ class CecTv(TvControl):
         self.device = device
         self.method = method
         self.own_pa: str | None = None
-        self.address_lost = False           # the last switch gave up: no HDMI address to announce
+        self.address_lost = False           # gave up: the TV answers but we have no HDMI address
         self._turn = 0                      # the newest switch request; older ones stop
         self._turn_lock = threading.Lock()
         self._busy = threading.Lock()       # one switch at a time
@@ -248,10 +249,13 @@ class CecTv(TvControl):
                 if time.monotonic() >= give_up:
                     # The kernel reads the address when the TV's HDMI signal comes back; if that
                     # one read fails it doesn't try again, and refuses to announce anything.
-                    self.address_lost = True
-                    return "; ".join(notes + [f"GAVE UP: no HDMI address from the TV in {self.ADDRESS_WAIT:.0f} s"])
+                    # A TV that is off, unplugged or gone doesn't answer: nothing is broken then.
+                    answer = self._wake_tv()
+                    self.address_lost = answer == "TV answered"
+                    return "; ".join(notes + [f"GAVE UP: no HDMI address in {self.ADDRESS_WAIT:.0f} s, {answer}"])
                 time.sleep(1)
                 pa, registered = self._adapter()
+            self.announced_ok = False
             for attempt in (1, 2):
                 if attempt == 2:
                     end = time.monotonic() + self.REPEAT_AFTER
@@ -261,6 +265,7 @@ class CecTv(TvControl):
                         time.sleep(0.05)
                     self._wake_tv()
                 out = self._run("--to", "15", "--active-source", f"phys-addr={pa}")
+                self.announced_ok = self.announced_ok or tx_ok(out)
                 notes.append(f"announced {pa}" if tx_ok(out) else "ANNOUNCE FAILED")
             out = self._run("--to", "0", "--give-device-power-status") or ""
             m = re.search(r"pwr-state:\s*(\S+)", out)

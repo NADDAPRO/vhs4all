@@ -53,7 +53,20 @@ def test_every_press_and_its_result_are_recorded(box):
     assert "result: done" in box.events.last("Home Movies button")
 
 
-def test_restarts_only_when_the_address_is_gone_and_nothing_plays(box):
+def test_a_missed_first_press_does_not_block_the_next(box, monkeypatch):
+    """TV off on the cable input: the box knows it isn't showing, the first press goes out but
+    the TV misses it and says nothing. The next press must still go out."""
+    st = {"on_screen": False, "active": "1.0.0.0", "time": time.time()}
+    box.press(False)
+    monkeypatch.setattr(cecwatch, "read_state", lambda *a: st)
+    box._check_screen()
+    before = len(box.sent)
+    box._remote_pressed("ir", BUTTON)
+    time.sleep(0.1)
+    assert len(box.sent) == before + 1
+
+
+def test_restarts_once_only_and_not_during_a_movie(box):
     box.press(True)
     assert box.restarts == []
     box.tv.address_lost = True
@@ -62,23 +75,35 @@ def test_restarts_only_when_the_address_is_gone_and_nothing_plays(box):
     assert box.restarts == []
     box._playing = None
     box.press(True)
-    assert box.restarts == [1]
-
-
-def test_no_restart_loop_after_power_on(box):
-    box.tv.address_lost = True
-    box.RESTART_MIN_UPTIME = 99999
     box.press(True)
+    assert box.restarts == [1]
+    box.prefs = app_mod.Prefs(box.cfg.state_dir)        # as after the restart
+    box.press(True)
+    assert box.restarts == [1]
+    box.tv.address_lost, box.tv.announced_ok = False, True      # it works again ...
+    box.press(True)
+    box.tv.address_lost, box.tv.announced_ok = True, False      # ... so a new loss may restart
+    box.press(True)
+    assert box.restarts == [1, 1]
+
+
+def test_nothing_restarts_without_the_button(box):
+    box.tv.address_lost = True
+    for why in ("power-on", "a button after Back to TV"):
+        box._brought_up(why, "GAVE UP")
     assert box.restarts == []
 
 
-def test_app_restart_leaves_the_tv_alone(box, monkeypatch):
+def test_only_the_first_start_after_power_on_takes_the_tv(box, monkeypatch, tmp_path):
+    monkeypatch.setattr(app_mod, "BOOT_MARK", tmp_path / "mark")
     calls = []
     box.bring_up = calls.append
     box.tv.is_mock = False
-    box.started()
+    box.started()                                       # up for hours: an app restart
     assert calls == []
+    (tmp_path / "mark").unlink()
     monkeypatch.setattr(app_mod, "uptime", lambda: 40.0)
     box.started()
+    box.started()                                       # crashed right after power-on
     assert calls == ["power-on"]
     box.tv.is_mock = True

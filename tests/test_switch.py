@@ -86,10 +86,19 @@ def test_no_address_at_start_is_not_remembered_as_one():
     assert tv.own_pa is None and tv.own_port == 0
 
 
-def test_gives_up_and_says_so():
+@pytest.mark.parametrize("reply, lost", [(SENT, True), (NACK, False)])
+def test_gives_up_and_only_an_answering_tv_means_a_lost_address(reply, lost):
     tv = FakeTv([adapter("f.f.f.f", "0x0000")])
+    real = tv._run
+    tv._run = lambda *a, **k: reply if "--image-view-on" in a else real(*a, **k)
     assert "GAVE UP" in tv.switch_to_pi()
-    assert tv.address_lost and tv.announced() == []
+    assert tv.address_lost is lost and tv.announced() == [] and not tv.announced_ok
+
+
+def test_announced_ok_after_a_normal_press():
+    tv = FakeTv([adapter("2.0.0.0")])
+    tv.switch_to_pi()
+    assert tv.announced_ok
 
 
 def test_back_to_tv_stops_the_repeat():

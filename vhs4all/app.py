@@ -35,6 +35,7 @@ from .tv import make_tv, tv_port_rows
 from .wifi import make_wifi, valid_ssid
 
 log = logging.getLogger("vhs4all")
+BOOT_MARK = Path(tempfile.gettempdir()) / "vhs4all-shown-at-power-on"   # /tmp: RAM on the Pi, gone at power-off
 QML_DIR = Path(__file__).resolve().parent / "qml"
 
 
@@ -473,7 +474,7 @@ class Backend(QObject):
         self.onCableChanged.emit()
         return True
 
-    RESTART_MIN_UPTIME = 600
+    WAKE_BUTTON = "Home Movies button"
 
     def bring_up(self, why: str) -> None:
         """Switch the TV to this box, in the background. Why and how it went are recorded,
@@ -485,10 +486,18 @@ class Backend(QObject):
     def _brought_up(self, why: str, result) -> None:
         self.events.add(f"{why}: result: {result}", urgent=True)
         # Last resort, what pulling the plug would do: only a restart makes the kernel ask the
-        # TV for its HDMI address again. Only after someone pressed a button to get here, never
-        # during a movie, and never twice in a row.
-        if (self.tv.address_lost and why != "power-on" and not self._playing
-                and uptime() > self.RESTART_MIN_UPTIME):
+        # TV for its HDMI address again. It can't loop: it takes a person pressing a button and
+        # a TV that answers, and after one restart there is no second (remembered on the card)
+        # until a switch request has gone out again. Never during a movie.
+        if self.tv.announced_ok and self.prefs.get("address_restart"):
+            self.prefs.set("address_restart", None)
+        if (self.tv.address_lost and why == self.WAKE_BUTTON and not self._playing
+                and not self.prefs.get("address_restart")):
+            try:
+                self.prefs.set("address_restart", True)
+            except OSError as e:
+                log.error("Not restarting, can't remember it: %s", e)
+                return
             self.events.add("restarting the device to get the HDMI address back", urgent=True)
             self.events.flush()
             answer = self.restartDevice()
@@ -496,11 +505,15 @@ class Backend(QObject):
                 self.events.add(f"could not restart: {answer['message']}", urgent=True)
 
     def started(self) -> None:
-        """The box was just plugged in: show it on the TV. If only the app restarted (crash,
-        update) leave the TV alone: they may be watching something else, or it may be off."""
-        up = uptime()
+        """The box was just plugged in: show it on the TV, once. If only the app restarted
+        (crash, freeze, update) leave the TV alone: they may be watching something else."""
         self.events.add(f"app started, version {_installed_version()}", urgent=True)
-        if self.tv.is_mock or up < 300:
+        first = uptime() < 300 and not BOOT_MARK.exists()
+        try:
+            BOOT_MARK.touch()
+        except OSError:
+            pass
+        if first or self.tv.is_mock:
             self.bring_up("power-on")
 
     def _showing_text(self) -> str:
@@ -561,7 +574,7 @@ class Backend(QObject):
             self._diag = [{"section": "Problem", "label": "Status", "value": str(facts), "status": "bad"}]
             self._diag_summary = ("Could not read the status", "bad")
         else:
-            pressed = self.events.last("Home Movies button")
+            pressed = self.events.last(self.WAKE_BUTTON)
             facts.append(diagnostics.Fact("Health", "Home Movies button", pressed or "Not pressed yet"))
             self._diag = [vars(f) for f in facts]
             self._diag_summary = diagnostics.summary(facts)
@@ -855,7 +868,7 @@ class Backend(QObject):
             self.remote.set_muted(False)
             self._on_cable = False
             self.onCableChanged.emit()
-            self.bring_up("Home Movies button")
+            self.bring_up(self.WAKE_BUTTON)
             self.remoteChanged.emit()
             return
         ln = self._learner

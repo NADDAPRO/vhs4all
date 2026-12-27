@@ -197,7 +197,8 @@ What to look for after a press:
 | no line at all | the press never reached the app: remote, receiver, or the button isn't taught |
 | `announced ...; TV power: on`, but the TV stayed put | the TV heard it and ignored it: TV setting or model |
 | `TV did not answer` | HDMI-CEC is off on the TV (Samsung: Anynet+), or the cable |
-| `GAVE UP: no HDMI address` | the TV's HDMI signal didn't come back; the box restarts itself to recover |
+| `GAVE UP: no HDMI address ..., TV did not answer` | the TV is off or unplugged, or the cable is out; nothing else happens |
+| `GAVE UP: no HDMI address ..., TV answered` | the box missed the TV's address. It restarts once, and not again until a request has gone out |
 
 ## Updating a box that has no internet
 
