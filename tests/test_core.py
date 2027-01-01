@@ -158,3 +158,22 @@ def test_chapter_file_names_people_actually_use(tmp_path):
         b"CHAPTER02=00:01:23.000\r\nCHAPTER02NAME=May 21, 1998 Circus\r\n")
     ch = load_sidecar(v)
     assert [c.start for c in ch] == [0, 83] and ch[1].title == "Circus"
+
+
+def test_last_played(tmp_path):
+    r = ResumeStore(tmp_path)
+    assert r.last_played is None and r.last_position("a") is None
+    r.save("a", 600, 7200)
+    r = ResumeStore(tmp_path)                           # upgrade: taken from the resume points
+    assert r.last_played == "a" and r.last_position("a") == 600
+    r.set_played("b", 7199)
+    r.save("b", 7199, 7200, finished=True)              # finishing a tape keeps the mark
+    r = ResumeStore(tmp_path)
+    assert r.last_played == "b" and r.last_position("b") == 7199
+    assert r.last_position("a") == 600
+
+
+def test_last_played_damaged_files(tmp_path):
+    (tmp_path / "last-played.json").write_text("[1]")
+    (tmp_path / "resume.json").write_text('{"a": 5}')
+    assert ResumeStore(tmp_path).last_played is None

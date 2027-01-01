@@ -74,6 +74,7 @@ class Backend(QObject):
         self._playing: Movie | None = None
         self._last_saved = 0.0
         self._last_pos: float | None = None
+        self._marked = False                     # this movie is recorded as the last played
         self._last_write = 0.0
         self._on_cable = False
         self._playbackDone.connect(self._finish_playback)
@@ -178,6 +179,7 @@ class Backend(QObject):
                 "hasResume": pos > 0,
                 "resumeText": fmt_time(pos) if pos else "",
                 "chapterCount": len(m.chapters),
+                "lastPlayed": m.key == self.resume.last_played,
             })
         return out
 
@@ -362,12 +364,14 @@ class Backend(QObject):
         m = self._movies[index]
         pos = self.resume.get(m.key)
         at = chapter_at(m.chapters, pos) if pos else -1
+        played = self.resume.last_position(m.key)
         return {
             "title": m.title,
             "resume": pos,
             "resumeText": fmt_time(pos) if pos else "",
             "resumeChapter": m.chapters[at].label if at >= 0 else "",
             "resumeChapterIndex": at,
+            "lastPlayedChapter": chapter_at(m.chapters, played) if played is not None else -1,
             "chapters": [{"start": c.start, "time": fmt_time(c.start), "title": c.title, "date": c.date}
                          for c in m.chapters],
             "hasDates": any(c.date for c in m.chapters),
@@ -402,6 +406,7 @@ class Backend(QObject):
         self._playing = movie
         self._last_saved = start
         self._last_pos = None
+        self._marked = False
         self._last_write = time.monotonic()
         self.playingChanged.emit()
         try:
@@ -424,6 +429,9 @@ class Backend(QObject):
         movies costs a few dozen small writes instead of hundreds."""
         if not self._playing or pos is None:
             return
+        if not self._marked:                     # it really plays: mark it in the list
+            self._marked = True
+            self._mark_played(self._playing, pos)
         moved = abs(pos - self._last_saved)
         paused = self._last_pos is not None and abs(pos - self._last_pos) < 0.05
         self._last_pos = pos
@@ -432,6 +440,14 @@ class Backend(QObject):
             self._last_saved = pos
             self._last_write = time.monotonic()
             self.resume.save(self._playing.key, pos, dur)
+            self._mark_played(self._playing, pos)
+
+    def _mark_played(self, movie: Movie, pos: float) -> None:
+        """For the "last played" marks. Never lets a failed write disturb the movie."""
+        try:
+            self.resume.set_played(movie.key, pos)
+        except OSError:
+            log.exception("Could not save the last-played mark")
 
     def _finish_playback(self, result: PlaybackResult):
         movie, self._playing = self._playing, None
@@ -440,6 +456,8 @@ class Backend(QObject):
                 self.message.emit("Sorry, that movie would not play.")
             else:
                 self.resume.save(movie.key, result.position, result.duration, finished=result.finished)
+                if result.position is not None:
+                    self._mark_played(movie, result.position)
         self.moviesChanged.emit()
         self.playingChanged.emit()
 
