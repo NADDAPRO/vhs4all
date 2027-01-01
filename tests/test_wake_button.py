@@ -1,10 +1,13 @@
 """The "Go to Home Movies" button through the real Backend. Needs PySide6."""
+import os
 import time
 
 import pytest
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
 pytest.importorskip("PySide6.QtGui", exc_type=ImportError)
-from PySide6.QtCore import QCoreApplication  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
 
 from vhs4all import app as app_mod, cecwatch, config  # noqa: E402
 
@@ -13,7 +16,7 @@ BUTTON = 0x800f040d          # the default wake button
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    qt = QCoreApplication.instance() or QCoreApplication([])
+    qt = QGuiApplication.instance() or QGuiApplication([])
     cfg = config.load(None)
     cfg.state_dir = cfg.media_root = tmp_path
     b = app_mod.Backend(cfg)

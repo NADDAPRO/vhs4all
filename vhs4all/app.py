@@ -452,6 +452,11 @@ class Backend(QObject):
         if key:
             self.player.send_key(key)
 
+    @Slot(result=float)
+    def msec(self) -> float:
+        """Milliseconds that only ever go forward, for timing button presses."""
+        return time.monotonic() * 1000
+
     @Slot()
     def backToTv(self):
         self.events.add(f"Back to TV: HDMI {self.tv.cable_port}")
