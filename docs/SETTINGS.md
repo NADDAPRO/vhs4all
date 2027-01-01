@@ -136,6 +136,9 @@ sudo -u vhs python3 -m vhs4all.remote reset && sudo systemctl restart vhs4all-ki
                                            # forget taught buttons: standard buttons again
 sudo ir-keytable                           # the kernel's own view of each receiver
 ```
+If the app ends for any reason, its service starts it again within about 15 seconds (never the Pi), and
+switches the remote's buttons back on first (`python3 -m vhs4all.remote restore`).
+
 
 **Trying a USB IR receiver** (after `git pull && sudo deploy/provision.sh`): plug it in,
 then `cd /opt/vhs4all && python3 -m vhs4all.remote` should list an *IR receiver*; `dmesg | tail` should mention

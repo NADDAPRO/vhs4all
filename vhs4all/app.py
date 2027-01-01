@@ -857,7 +857,8 @@ class Backend(QObject):
             old, self._screen_state = self._screen_state, st
             if (st.get("active"), st.get("own")) != (old.get("active"), old.get("own")):
                 self.events.add(f"TV shows: {self._showing_text()} (this box is {st.get('own')})")
-            if st.get("standby") and st.get("standby") != old.get("standby"):
+            # (not at app start: that would be an old one, from before)
+            if old and st.get("standby") and st.get("standby") != old.get("standby"):
                 self.events.add("TV turned off")
             self.remoteChanged.emit()
         hidden = (self.cfg.remote_ir_only_on_screen and st.get("on_screen") is False

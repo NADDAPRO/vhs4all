@@ -5,6 +5,8 @@ Description=VHS4all kiosk
 After=systemd-user-sessions.service plymouth-quit-wait.service
 Wants=dbus.socket systemd-logind.service
 Conflicts=getty@tty1.service
+# Never give up restarting (this restarts the app, not the Pi; kiosk-session.sh sets the pace).
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -22,6 +24,10 @@ UtmpMode=user
 Environment=QT_QPA_PLATFORM=wayland
 Environment=VHS4ALL_CONFIG=/etc/vhs4all/config.toml
 WorkingDirectory=/opt/vhs4all
+# The app switches the IR buttons off while another TV input shows, and if it ends like that
+# they stay off. cage only looks at start-up which keys a receiver has, and ignores any other
+# for good, so the buttons must be back on before it starts ("-": start without them anyway).
+ExecStartPre=-/usr/bin/timeout 10 /usr/bin/python3 -m vhs4all.remote restore
 ExecStart=/usr/bin/cage -d -- /opt/vhs4all/kiosk-session.sh
 Restart=always
 RestartSec=2

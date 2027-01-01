@@ -263,3 +263,20 @@ def test_mute_ir_only(tmp_path):
     assert len(calls) == 1
     rem.set_muted(False)
     assert calls[-1] == ("rc0", False)
+
+
+def test_restore_switches_muted_buttons_back_on(tmp_path, monkeypatch):
+    """The app died while another TV input was showing, so its buttons are still off. They
+    must be on again before cage starts: it ignores keys a receiver didn't have then."""
+    rx = r.Receiver("rc0", "ir", "mceusb", "MCE", Path("/dev/null"))
+    calls = []
+    monkeypatch.setattr(r, "TOUCHED_FILE", tmp_path / "touched")
+    monkeypatch.setattr(r.Remote.__init__, "__defaults__",
+                        (lambda: [rx], lambda x, m, muted=False: calls.append((x.rc, muted)) or True, tmp_path / "touched"))
+    conf = tmp_path / "c.toml"
+    conf.write_text(f'[state]\ndir = "{tmp_path}"\n')
+    assert r.main(["restore", "--config", str(conf)]) == 0
+    assert calls == []                      # never touched since boot: leave the kernel alone
+    (tmp_path / "touched").touch()          # what muting leaves behind
+    assert r.main(["restore", "--config", str(conf)]) == 0
+    assert calls == [("rc0", False)]
