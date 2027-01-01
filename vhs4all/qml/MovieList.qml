@@ -78,13 +78,12 @@ Item {
                 id: mark
                 visible: modelData.lastPlayed
                 anchors { right: parent.right; rightMargin: 36 * theme.u; verticalCenter: parent.verticalCenter }
-                width: visible ? implicitWidth : 0
                 text: "last played"; font.italic: true
                 color: sel ? theme.highlightText : theme.text
                 font.pixelSize: 42 * theme.u; font.family: theme.font
             }
             Column {
-                anchors { left: thumbBox.right; leftMargin: 40 * theme.u; right: mark.left
+                anchors { left: thumbBox.right; leftMargin: 40 * theme.u; right: mark.visible ? mark.left : parent.right
                           rightMargin: 30 * theme.u; verticalCenter: parent.verticalCenter }
                 spacing: 10 * theme.u
                 Text { textFormat: Text.PlainText;

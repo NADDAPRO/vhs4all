@@ -93,14 +93,13 @@ Item {
                 id: mark
                 visible: modelData.lastPlayed === true
                 anchors { right: parent.right; rightMargin: 36 * theme.u; verticalCenter: parent.verticalCenter }
-                width: visible ? implicitWidth : 0
                 text: "last played"; font.italic: true
                 color: sel ? theme.highlightText : theme.text
                 font.pixelSize: 42 * theme.u; font.family: theme.font
             }
             Column {
                 id: textCol
-                anchors { left: timeText.right; leftMargin: 40 * theme.u; right: mark.left
+                anchors { left: timeText.right; leftMargin: 40 * theme.u; right: mark.visible ? mark.left : parent.right
                           rightMargin: 30 * theme.u; verticalCenter: parent.verticalCenter }
                 Text { textFormat: Text.PlainText;
                     // The highlighted event shows its whole name (up to 3 lines).
