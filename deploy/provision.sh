@@ -340,6 +340,10 @@ if ! command -v tailscale >/dev/null; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale
 fi
 systemctl enable --now tailscaled >/dev/null 2>&1
+# Look up web addresses with the local network's DNS, not the tailnet's. A tailnet whose DNS
+# points at a server back home (e.g. a Pi-hole) leaves the box with no lookups at all once it
+# is somewhere else: no updates, and the Internet check on the home screen fails.
+tailscale set --accept-dns=false >/dev/null 2>&1 || true
 if tailscale status >/dev/null 2>&1; then
   echo "tailscale connected: $(tailscale ip -4 2>/dev/null | head -1)"
 else
