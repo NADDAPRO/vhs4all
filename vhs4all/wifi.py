@@ -26,6 +26,7 @@ class Network:
     secure: bool
     in_use: bool = False
     wpa3_only: bool = False  # every access point with this name refuses WPA2
+    bands: frozenset = frozenset()   # "2.4" and/or "5": where its access points were heard
 
 
 @dataclass
@@ -74,6 +75,7 @@ def _merge(nets: list[Network]) -> list[Network]:
             cur.signal = max(cur.signal, n.signal)
             cur.secure = cur.secure or n.secure
             cur.wpa3_only = cur.wpa3_only and n.wpa3_only
+            cur.bands = cur.bands | n.bands
     return sorted(best.values(), key=lambda n: (not n.in_use, -n.signal, n.ssid.lower()))
 
 
@@ -81,6 +83,15 @@ def is_wpa3_only(security: str) -> bool:
     """nmcli's SECURITY column: "WPA2 WPA3" takes both logins, a lone "WPA3" doesn't."""
     words = security.split()
     return "WPA3" in words and not {"WPA1", "WPA2", "802.1X"} & set(words)
+
+
+def band_of(chan: str) -> str:
+    """nmcli's CHAN column: 1-14 is the 2.4 GHz band, anything higher 5 GHz (or 6)."""
+    try:
+        c = int(chan)
+    except ValueError:
+        return ""
+    return "2.4" if 1 <= c <= 14 else "5" if c > 14 else ""
 
 
 def split_terse(line: str) -> list[str]:
@@ -153,7 +164,7 @@ class NmcliWifi(Wifi):
         return WifiStatus(True, False, device=dev)
 
     def _list(self, rescan: bool) -> list[Network]:
-        r = self._run(["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list",
+        r = self._run(["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN", "device", "wifi", "list",
                        "--rescan", "yes" if rescan else "no"], timeout=40 if rescan else 10)
         if r is None or r.returncode != 0:
             return []
@@ -167,7 +178,9 @@ class NmcliWifi(Wifi):
             except ValueError:
                 sig = 0
             sec = f[3].strip() not in ("", "--")
-            nets.append(Network(f[1], sig, sec, f[0].strip() == "*", is_wpa3_only(f[3])))
+            band = band_of(f[4]) if len(f) > 4 else ""
+            nets.append(Network(f[1], sig, sec, f[0].strip() == "*", is_wpa3_only(f[3]),
+                                frozenset({band} - {""})))
         return _merge(nets)
 
     def scan(self) -> list[Network]:
@@ -254,6 +267,35 @@ class NmcliWifi(Wifi):
             log.warning("Could not save Wi-Fi profile for after a reboot: %s",
                         m.stderr.strip() if m else "timeout")
 
+    def _retry_on_24(self, ssid: str, password: str, existing: str, seen: str):
+        """Second try, on the 2.4 GHz band only. Some buildings' 5 GHz access points never
+        answer this Wi-Fi chip ("association rejected", status 16), and NetworkManager then
+        reports it as a wrong password. 2.4 GHz is plenty for the videos; the setting stays
+        with the saved network, so it also rejoins on 2.4 GHz after a power cut."""
+        log.info("Joining %r failed (%s); trying again on 2.4 GHz only", ssid, seen)
+        if existing:
+            m = self._run(["connection", "modify", "uuid", existing, "802-11-wireless.band", "bg"],
+                          timeout=15)
+            if m is None or m.returncode != 0:
+                return m
+            return self._rejoin(existing, password)
+        # The first try's profile (if nmcli kept one) is dropped by the caller on failure.
+        for u in self.wifi_profiles():
+            if self._profile_for(ssid, [u]):
+                self._run(["connection", "delete", "uuid", u], timeout=15)
+        args = ["connection", "add", "type", "wifi", "con-name", ssid, "ssid", ssid,
+                "802-11-wireless.band", "bg"]
+        if password:
+            args += ["802-11-wireless-security.key-mgmt", "wpa-psk",
+                     "802-11-wireless-security.psk", password]
+        a = self._run(args, timeout=15)
+        if a is None or a.returncode != 0:
+            return a
+        uuid = self._profile_for(ssid, self.wifi_profiles())
+        if not uuid:
+            return a
+        return self._run(["--wait", "45", "connection", "up", "uuid", uuid], timeout=60)
+
     def _delete(self, uuids) -> None:
         for u in uuids:
             r = self._run(["connection", "delete", "uuid", u], timeout=15)
@@ -284,6 +326,11 @@ class NmcliWifi(Wifi):
             if hidden:
                 args += ["hidden", "yes"]
             r = self._run(args, timeout=60)
+        if r is not None and r.returncode != 0 and not wpa3_only and net is not None \
+                and net.bands == {"2.4", "5"}:
+            r = self._retry_on_24(ssid, password, existing, seen)
+            if r is not None and r.returncode == 0:
+                seen += "; joined on 2.4 GHz after 5 GHz failed"
         if r is not None and r.returncode == 0:
             keep = self.active_profile()
             if keep:
