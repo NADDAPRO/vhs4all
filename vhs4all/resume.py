@@ -23,6 +23,37 @@ class ResumeStore:
         self.file = Path(state_dir) / "resume.json"
         self.file.parent.mkdir(parents=True, exist_ok=True)
         self._data: dict[str, dict] = self._read()
+        self.played_file = self.file.with_name("last-played.json")
+        self._last, self._played = self._read_played()
+
+    def _read_played(self) -> tuple[str | None, dict[str, float]]:
+        try:
+            d = json.loads(self.played_file.read_text(encoding="utf-8"))
+            return d["last"], {k: float(v) for k, v in d["pos"].items()}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            log.warning("Last-played file unreadable: %s", e)
+        # Nothing recorded yet (an older version ran here): use the resume points.
+        try:
+            return (max(self._data, key=lambda k: self._data[k].get("updated", 0), default=None),
+                    {k: float(e["pos"]) for k, e in self._data.items()})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return None, {}
+
+    @property
+    def last_played(self) -> str | None:
+        """The movie that played last, also if it was finished or only just started."""
+        return self._last
+
+    def last_position(self, key: str) -> float | None:
+        """Where this movie was last playing. Unlike get(), kept when it is finished."""
+        return self._played.get(key)
+
+    def set_played(self, key: str, pos: float) -> None:
+        self._last = key
+        self._played[key] = round(pos, 1)
+        self._replace(self.played_file, {"last": key, "pos": self._played})
 
     def _read(self) -> dict:
         try:
@@ -34,12 +65,16 @@ class ResumeStore:
             return {}
 
     def _write(self) -> None:
-        tmp = self.file.with_suffix(".tmp")
+        self._replace(self.file, self._data)
+
+    @staticmethod
+    def _replace(file: Path, data: dict) -> None:
+        tmp = file.with_suffix(".tmp")
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self._data, f, indent=1)
+            json.dump(data, f, indent=1)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, self.file)
+        os.replace(tmp, file)
 
     def get(self, key: str) -> float:
         """Seconds to start from, or 0 for 'from the beginning'."""

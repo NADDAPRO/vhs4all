@@ -106,3 +106,20 @@ def test_held_arrow_moves_slowly(menu):
     menu.press(Qt.Key_Left)
     menu.press(RIGHT, hold=0.85)
     assert menu.tile() == 2
+
+
+def test_last_played_marks(menu, tmp_path):
+    (tmp_path / "Movies" / "b.mp4").write_bytes(b"x")
+    (tmp_path / "Movies" / "b.txt").write_text(
+        "CHAPTER01=00:00:00.000\nCHAPTER01NAME=One\nCHAPTER02=00:10:00.000\nCHAPTER02NAME=Two\n"
+        "CHAPTER03=00:20:00.000\nCHAPTER03NAME=Three\n")
+    menu.rescan()
+    menu.playAt(1, 0.0)
+    assert not any(m["lastPlayed"] for m in menu.movies)    # not until it really plays
+    menu._save_progress(0.5, 7200.0)
+    assert menu.tape(1)["lastPlayedChapter"] == 0
+    # It ran on into the second event before they stopped.
+    menu._finish_playback(app_mod.PlaybackResult(700.0, 7200.0, False, False))
+    assert [m["title"] for m in menu.movies if m["lastPlayed"]] == ["b"]
+    assert menu.tape(1)["lastPlayedChapter"] == 1
+    assert menu.tape(0)["lastPlayedChapter"] == -1

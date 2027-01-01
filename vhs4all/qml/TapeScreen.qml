@@ -22,6 +22,7 @@ Item {
         var ch = info.chapters || []
         for (var i = 0; i < ch.length; i++)
             r.push({ kind: "event", time: ch[i].time, title: ch[i].title, detail: "", start: ch[i].start,
+                     lastPlayed: i === info.lastPlayedChapter,
                      date: ch[i].date })
         rows = r
         list.currentIndex = 0
@@ -88,9 +89,17 @@ Item {
                 color: sel ? theme.highlightText : theme.dim
                 font.pixelSize: 44 * theme.u; font.family: theme.font
             }
+            Text { textFormat: Text.PlainText;
+                id: mark
+                visible: modelData.lastPlayed === true
+                anchors { right: parent.right; rightMargin: 36 * theme.u; verticalCenter: parent.verticalCenter }
+                text: "last played"; font.italic: true
+                color: sel ? theme.highlightText : theme.text
+                font.pixelSize: 42 * theme.u; font.family: theme.font
+            }
             Column {
                 id: textCol
-                anchors { left: timeText.right; leftMargin: 40 * theme.u; right: parent.right
+                anchors { left: timeText.right; leftMargin: 40 * theme.u; right: mark.visible ? mark.left : parent.right
                           rightMargin: 30 * theme.u; verticalCenter: parent.verticalCenter }
                 Text { textFormat: Text.PlainText;
                     // The highlighted event shows its whole name (up to 3 lines).

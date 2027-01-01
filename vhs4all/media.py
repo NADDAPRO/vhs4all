@@ -23,6 +23,7 @@ from .library import PHOTO_EXTS, VIDEO_EXTS
 log = logging.getLogger(__name__)
 
 SEARCH_PARENTS = ["/media", "/run/media", "/mnt"]
+USUAL_ROOTS = ["~/vhs4all-media", "/media/vhs4all"]
 
 
 def find_subdir(root: Path, name: str) -> Path | None:
@@ -78,7 +79,7 @@ def describe(root: Path, movies: str = "Movies", photos: str = "Photos") -> Medi
 def candidate_roots(configured: Path, parents: list[str] | None = None) -> list[Path]:
     """Folders worth looking at, best first: the configured one, the usual dev
     folder, then every mounted drive (and one level below, for /media/<user>/<drive>)."""
-    out: list[Path] = [configured, Path("~/vhs4all-media").expanduser(), Path("/media/vhs4all")]
+    out: list[Path] = [configured, *(Path(p).expanduser() for p in USUAL_ROOTS)]
     for parent in parents if parents is not None else SEARCH_PARENTS:
         p = Path(parent)
         try:
