@@ -90,3 +90,13 @@ local function jump(delta)
 end
 mp.add_key_binding(nil, "prev-event", function() jump(-1) end)
 mp.add_key_binding(nil, "next-event", function() jump(1) end)
+
+-- OK: pause / play. A second press within half a second of the last one is a wobble, not a
+-- wish to undo the first; and the OK that started the movie may still be on its way.
+local last_ok = mp.get_time()
+mp.add_key_binding(nil, "play-pause", function()
+    local now = mp.get_time()
+    local wobble = now - last_ok < 0.5
+    last_ok = now
+    if not wobble then mp.commandv("cycle", "pause") end
+end)
