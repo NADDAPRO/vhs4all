@@ -51,14 +51,38 @@ Window {
         return ""
     }
 
+    // One press = one action, however slowly or shakily it is made. Times come from
+    // backend.msec(), not the clock: the clock jumps when the box gets online.
+    property var lastPress: ({ ok: -1e9, back: -1e9 })
+    property real lastRepeat: -1e9
+    property real quietUntil: -1e9          // right after Back to TV: nothing counts
+    function accept(a, held) {
+        var now = backend.msec()
+        if (now < quietUntil) return false
+        if (a === "ok" || a === "back") {
+            var since = now - lastPress[a]
+            lastPress[a] = now
+            if (held) return false
+            // A second press this soon is a wobble. Not in Settings: typing "ll" is two quick OKs.
+            return screen === "settings" || since >= 500
+        }
+        if (held) {                         // a held arrow moves on, but slowly enough to stop
+            if (now - lastRepeat < 300) return false
+            lastRepeat = now
+        }
+        return true
+    }
+
     Item {
         id: keyCatcher
+        objectName: "keyCatcher"
         anchors.fill: parent
         focus: true
         Keys.onPressed: (event) => {
             event.accepted = true
             idle.restart()
             var a = win.actionFor(event.key)
+            if (!win.accept(a, event.isAutoRepeat)) return
             if (backend.playing) { backend.forwardKey(a); return }   // mpv has the screen
             backend.wake()          // after "Back to TV": make sure the TV shows us again; the key still counts
             if (win.notice !== "") { win.notice = ""; return }
@@ -77,19 +101,29 @@ Window {
             else if (screen === "tape") tape.handle(a)
             else if (screen === "photos") photos.handle(a)
         }
+        // The 500 ms count from letting go, not from pressing down.
+        Keys.onReleased: (event) => {
+            var a = win.actionFor(event.key)
+            if (a === "ok" || a === "back") win.lastPress[a] = backend.msec()
+        }
     }
 
     Timer { id: idle; interval: 30 * 60 * 1000; onTriggered: if (screen === "movies" || screen === "tape") win.go("home") }
 
     Home {
-        id: home; anchors.fill: parent; theme: theme
+        id: home; objectName: "home"; anchors.fill: parent; theme: theme
         visible: screen === "home" && backend.driveOk
         onChosen: (what) => {
             if (what === "movies") { movies.reset(); win.go("movies") }
             else if (what === "photos") { win.go("photos") }
             // No "Watching TV" screen: whoever comes back to this input finds Home,
             // on the first tile, so a stray OK can't send the TV away again.
-            else if (what === "tv") { home.current = 0; backend.backToTv() }
+            else if (what === "tv") {
+                home.current = 0
+                backend.backToTv()
+                // The tail of a long press, or a second one, must not call the TV back.
+                win.quietUntil = backend.msec() + 3000
+            }
         }
     }
 
@@ -151,6 +185,8 @@ Window {
         function onMessage(text) { win.notice = text }
         function onPlayingChanged() {
             if (!backend.playing) {
+                // The Back that ended the movie may still be held, or pressed twice.
+                win.lastPress = { ok: backend.msec(), back: backend.msec() }
                 // Back from a movie: land on the list of tapes, with that tape highlighted.
                 if (screen === "tape") win.go("movies")
                 win.raise(); win.requestActivate(); keyCatcher.forceActiveFocus()

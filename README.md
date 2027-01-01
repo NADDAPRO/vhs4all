@@ -97,12 +97,14 @@ vhs4all/
   tv.py         TvControl: MockTv (VM) / CecTv (Pi, cec-ctl; untested on the Samsung)
   wifi.py       Wi-Fi list/join: NmcliWifi (NetworkManager) / MockWifi (VM)
   media.py      finds the movie drive (automatic or picked in Settings), settings.json
+  eventlog.py     small diary that survives a power cut; `python3 -m vhs4all.eventlog` over SSH
   diagnostics.py  Status page facts + heartbeat; also `python3 -m vhs4all.diagnostics` over SSH
 config/
   config.example.toml
   mpv/          mpv.conf, input.conf (remote keys during playback), scripts/vhs4all.lua ("Paused", event names, Up/Down)
 scripts/        dev-setup-debian.sh, run-kiosk.sh
 deploy/         provision.sh (builds a Pi), vhs4all-kiosk.service (cage on tty1), kiosk-session.sh (sets 1080p60, starts app),
+                vhs4all-wifi.sh (WPA2 / WPA3 / USB adapter switch),
                 polkit rule for Wi-Fi changes, needrestart rule (updates never restart the kiosk)
 tools/          make_sample_media.sh, make_thumbnails.py, import_chapters.py (run on the PC)
 tests/          pytest for library + resume rules

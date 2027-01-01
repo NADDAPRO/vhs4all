@@ -38,6 +38,9 @@ it up ("Everything looks OK" / "Needs attention: Internet").
 OK on a network asks for its password; OK on the network already in use lets you type a new
 password (the usual case when a building changes it). "Other network…" is for a hidden network.
 Passwords are handed to NetworkManager and not kept by VHS4all.
+"WPA3 only" next to a name means the network refuses the older WPA2 login; the box must be set
+to WPA3 first (see [WPA3 networks](#wpa3-networks)). Each join, and why it failed, is kept in the
+event log.
 
 ![Movie drive](screens/settings-drive.png)
 
@@ -133,6 +136,9 @@ sudo -u vhs python3 -m vhs4all.remote reset && sudo systemctl restart vhs4all-ki
                                            # forget taught buttons: standard buttons again
 sudo ir-keytable                           # the kernel's own view of each receiver
 ```
+If the app ends for any reason, its service starts it again within about 15 seconds (never the Pi), and
+switches the remote's buttons back on first (`python3 -m vhs4all.remote restore`).
+
 
 **Trying a USB IR receiver** (after `git pull && sudo deploy/provision.sh`): plug it in,
 then `cd /opt/vhs4all && python3 -m vhs4all.remote` should list an *IR receiver*; `dmesg | tail` should mention
@@ -176,3 +182,70 @@ looks like a crash to the people watching.
 - To see the screen from afar (cage is a wlroots compositor, so `grim` works):
   `sudo -u vhs XDG_RUNTIME_DIR=/run/user/$(id -u vhs) WAYLAND_DISPLAY=wayland-0 grim /tmp/screen.png`
   then copy it with `scp`.
+
+## "The remote button did nothing": the event log
+
+The journal is in RAM, so it is gone once someone pulls the plug. The app therefore keeps a small
+diary on the card (`events.log`, at most two files of 200 KB, normally a handful of writes a day):
+starts, every press of the "Go to Home Movies" button with what the TV answered, TV input changes,
+receivers coming and going, and freezes. It does not record what is watched.
+
+    cd /opt/vhs4all && sudo python3 -m vhs4all.eventlog
+
+Without internet the date can be wrong after a power cut, so each line also has the time since
+power-on. The last press is on the Status page too (Health > Home Movies button), to read out or
+photograph.
+
+What to look for after a press:
+
+| The line says | Meaning |
+|---|---|
+| no line at all | the press never reached the app: remote, receiver, or the button isn't taught |
+| `announced ...; TV power: on`, but the TV stayed put | the TV heard it and ignored it: TV setting or model |
+| `TV did not answer` | HDMI-CEC is off on the TV (Samsung: Anynet+), or the cable |
+| `GAVE UP: no HDMI address ..., TV did not answer` | the TV is off or unplugged, or the cable is out; nothing else happens |
+| `GAVE UP: no HDMI address ..., TV answered` | the box missed the TV's address. It restarts once, and not again until a request has gone out |
+
+## WPA3 networks
+
+The Pi 5's built-in Wi-Fi chip can crash while logging in with WPA3, so the box is set to WPA2.
+A network that takes both (WPA2/WPA3 "transition mode") is fine with that. A WPA3-only network is
+not: the join fails. Over SSH (network cable or phone hotspot), no internet needed:
+
+    sudo vhs4all-wifi status    # what is set, what the adapter offers, networks in range, chip errors
+    sudo vhs4all-wifi wpa3      # allow WPA3 on the built-in chip
+    sudo poweroff               # then unplug the power for 10 s: a restart doesn't reset the chip
+
+Then join the network in Settings > Wi-Fi, even if it was joined before: a WPA3-only network has
+to be saved as WPA3, or the box won't rejoin it after a power cut. Pull the power once more and
+check that it comes back by itself.
+
+`sudo vhs4all-wifi wpa2`, then the same power pull, undoes it. The choice survives
+`deploy/provision.sh`, which can also set it while updating: `sudo deploy/provision.sh --wifi=wpa3`.
+
+**If the chip crashes** (`status` shows "Firmware has halted" or "TX Auth frame operation is
+timedout", or the adapter disappears), don't fight it. Either:
+
+- **A travel router** that joins the Wi-Fi as a client ("repeater" mode), with a network cable to
+  the box. Nothing to change on the box, and it can also click through a sign-in page.
+- **A USB Wi-Fi adapter** with a driver in the Linux kernel (for WPA3: MediaTek MT7921AU). Plug it
+  in, run `sudo vhs4all-wifi usb`, pull the power, join again. That turns the built-in chip off.
+  It needs its firmware on the box (`sudo apt install firmware-mediatek`, with internet), so
+  prepare and test it beforehand.
+
+Reports of the same chip going deaf after half a day to two days on WPA3 exist too
+([7528](https://github.com/raspberrypi/linux/issues/7528),
+[7730](https://github.com/raspberrypi/linux/issues/7730)), so watch it for a few days.
+
+## Updating a box that has no internet
+
+Nothing is downloaded if the packages are already there. Bring a laptop with an up-to-date clone.
+Either join the box to a phone hotspot (Settings > Wi-Fi) and update as usual, or connect the
+laptop and the box with a network cable, share the laptop's connection (Windows: "Internet
+Connection Sharing" on the Ethernet port) and use SSH. From the laptop's clone:
+
+    git push ssh://USER@BOX/home/USER/vhs4all HEAD:refs/heads/update
+
+then on the box:
+
+    cd ~/vhs4all && git checkout update && sudo deploy/provision.sh && sudo reboot

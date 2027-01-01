@@ -332,7 +332,19 @@ class Listener:
     def stop(self):
         self._stop.set()
 
+    @property
+    def running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
     def _run(self):
+        while not self._stop.is_set():
+            try:
+                self._listen()
+            except Exception:       # must never go deaf: the wake button depends on this thread
+                log.exception("Remote: listening failed; starting again in 2 s")
+                self._stop.wait(2)
+
+    def _listen(self):
         fds: dict[int, Receiver] = {}
         last: dict[str, tuple[int, float]] = {}
         next_scan = 0.0
@@ -598,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
     from .media import Prefs
 
     ap = argparse.ArgumentParser(prog="python3 -m vhs4all.remote", description=__doc__.split("\n")[0])
-    ap.add_argument("command", nargs="?", default="show", choices=["show", "listen", "reset"])
+    ap.add_argument("command", nargs="?", default="show", choices=["show", "listen", "reset", "restore"])
     ap.add_argument("--config", help="path to config.toml")
     args = ap.parse_args(argv)
     cfg = config_mod.load(args.config)
@@ -618,6 +630,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Taught buttons forgotten ({prefs.file}).")
         print("Restart the app (sudo systemctl restart vhs4all-kiosk) or the Pi to apply.")
         return 0
+    if args.command == "restore":
+        # Before the compositor starts (vhs4all-kiosk.service): every button on. Muting takes
+        # the keys off the receiver's input device, and a compositor ignores keys that weren't
+        # there when it opened the device, even after they are switched back on.
+        logging.basicConfig(level=logging.INFO)
+        remote = Remote(prefs)
+        return 0 if remote.apply(remote.mapping) else 1
     # listen
     print("Press buttons on the remote (Ctrl+C to stop). Kind, scancode, and what it does now:")
     maps = {k: load_keymap(keymap_path(k)) for k in KEYMAP_FILE}

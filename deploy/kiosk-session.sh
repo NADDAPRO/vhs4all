@@ -27,4 +27,20 @@ if [ "${VHS4ALL_SCREEN_VIEW:-1}" = 1 ] && command -v wayvnc >/dev/null && comman
   ) &
 fi
 
-exec /usr/bin/python3 -m vhs4all
+# Run the app, and when it ends (a crash, or its own freeze guard), close cage too, so systemd
+# starts everything afresh (Restart=always). cage alone wouldn't notice: it waits until
+# everything started from here has ended, and the screen-view loop above never does. Seen on a
+# Samsung: switched back on after 11 minutes it drops HDMI for a moment, Qt can't survive the
+# screen disappearing, and the box sat there without a menu until it was unplugged.
+# This never restarts the Pi, and an app that dies straight away is retried at a calm pace.
+started=$(cut -d. -f1 /proc/uptime)
+"${VHS4ALL_PYTHON:-/usr/bin/python3}" -m vhs4all
+code=$?
+ran=$(( $(cut -d. -f1 /proc/uptime) - started ))
+echo "kiosk-session: the app ended (code $code) after $ran s; starting it again" >&2
+[ "$ran" -ge 30 ] || sleep "${VHS4ALL_RETRY_DELAY:-10}"
+if [ "$(cat "/proc/$PPID/comm" 2>/dev/null)" = cage ]; then
+  ( sleep 5; kill -KILL "$PPID" ) 2>/dev/null &      # in case cage is stuck
+  kill -TERM "$PPID"
+fi
+exit "$code"
